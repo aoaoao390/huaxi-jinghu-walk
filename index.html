@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=auto"><meta name="description" content="沿重庆理工大学花溪校区的静湖散步，走过九区桥，看看中山图书馆。支持手机触控、键盘和自动漫步。"><title>静湖漫步 · 全景版 · 重庆理工大学花溪校区</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=auto"><meta name="description" content="沿静湖步道走到中山图书馆，登上馆前石阶，漫步第一、第二教学楼。支持手机触控、键盘和自动漫步。"><title>静湖漫步 · 全景版 · 重庆理工大学花溪校区</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#9ac5d7;color:white;font:14px "Microsoft YaHei",sans-serif;user-select:none;touch-action:none;overflow:hidden}body>canvas,#ui,#fade{position:fixed;inset:0}body>canvas{cursor:grab}body>canvas:active{cursor:grabbing}
 #ui{pointer-events:none;background:linear-gradient(180deg,#0c30403d,transparent 20%,transparent 74%,#10272554)}
@@ -137,7 +137,64 @@ const north=[[9,-63],[14,-81],[19,-107],[20,-134],[21,-148],[38,-151],[49,-133],
 function curve(arr,closed=false){return new T.CatmullRomCurve3(arr.map(([x,z])=>new V(x,0,z)),closed,'catmullrom',.32)}
 const bridgeLine=Array.from({length:13},(_,j)=>[16+j*3,-105+1.8*sin(j*.57)]);
 const schoolWalk=[[31,15],[32,25],[33,36],[44,38],[69,38],[93,36],[111,31],[129,26],[134,23],[130,17],[111,15],[83,15],[64,15]];
-const itinerary=[...path.slice(0,13),...schoolWalk,...path.slice(15,32),[62,-89],[61,-102],[57,-104],...bridgeLine.slice().reverse(),[18.2,-110],[20,-134],[21,-148],[38,-151],[49,-133],[54,-119],[54,-112],[61,-102],[64,-76],...path.slice(32)];
+// Library frame. q increases to the right when looking at the library; u increases toward the road.
+// Photographic estimates in metres. Both walkable surfaces and meshes use these dimensions.
+const A=-1.325,C=cos(A),S=sin(A),LX=115,LZ=-116,B=A+PI/2;
+function local(x,z){return [(x-LX)*C-(z-LZ)*S,(x-LX)*S+(z-LZ)*C]}
+function world(u,v){return [LX+u*C+v*S,LZ-u*S+v*C]}
+const court=(q,u)=>world(u,-q);
+const COURT={
+ front:38,foot:56.8,curb:70.8,roadEnd:78.8,paving:.16,road:.039,
+ main:[-13,-1.2],median:[-1.2,5.4],right:[5.4,13.3],
+ runs:4,perRun:10,tread:.325,riser:.166,landing:1.05,
+ sideQ:-20.2,sideWidth:4.8,sideCount:4,sideRiser:.145,sideTread:.41,
+ signQ:21,signU:54.7,signW:11.8,signH:2.24,signDepth:.66,
+ park:28.6,deckEnd:29,letterDepth:.089
+};
+const D=COURT,runLen=D.tread*D.perRun,period=runLen+D.landing,topY=D.paving+D.runs*D.perRun*D.riser,
+ topU=D.foot-D.runs*period+D.landing,sideU=D.foot-D.sideCount*D.sideTread,sideY=D.paving+D.sideCount*D.sideRiser;
+const lakeLane=[[D.sideQ,sideU],[-20.2,52],[-21.1,49.8],[-25,48.6],[-30,48.9],[-34.8,45],[-39,41],[-46,36]];
+const laneCurve=curve(lakeLane),lanePts=laneCurve.getSpacedPoints(112);
+function laneLevel(i){return sideY+(.024-sideY)*clamp((i/112-.15)/.63,0,1)}
+function closestLane(q,u){
+ let best=Infinity,at=0;
+ for(let i=0;i<112;i++){let a=lanePts[i],b=lanePts[i+1],dx=b.x-a.x,dz=b.z-a.z,
+ t=clamp(((q-a.x)*dx+(u-a.z)*dz)/(dx*dx+dz*dz),0,1),
+ d=(q-a.x-t*dx)**2+(u-a.z-t*dz)**2;
+ if(d<best){best=d;at=i+t}}
+ return [best,at]
+}
+function stairY(u){
+ let y=D.paving;
+ for(let i=0;i<D.runs;i++)y+=clamp((D.foot-u-i*period)/D.tread,0,D.perRun)*D.riser;
+ return y
+}
+function rise(x,z){
+ let [u,v]=local(x,z),q=-v;
+ if(u>D.roadEnd||q<-47||q>50||u<34)return 0;
+ if(u>=D.curb+.25)return D.road;
+ if(u>=D.foot&&q>=-28&&q<=D.deckEnd)return D.road+(D.paving-D.road)*clamp((D.curb+.25-u)/.5,0,1)*clamp((q+28)*2,0,1)*clamp((D.deckEnd-q)*2,0,1);
+ if(q>=D.main[0]&&q<=D.right[1]&&u>=D.front&&u<D.foot)return stairY(u);
+ if(abs(q-D.sideQ)<=D.sideWidth/2&&u>=sideU&&u<D.foot)return D.paving+(D.foot-u)*D.sideRiser/D.sideTread;
+ if(q<-16&&u<=sideU+.01){let [d,a]=closestLane(q,u);if(d<6.25)return laneLevel(a)}
+ if(q>=D.park||u>=D.foot)return D.road;
+ return 0
+}
+function courtAccess(q,u){
+ if(u>=D.foot&&u<=D.roadEnd&&q>=-45&&q<=47)return true;
+ if(u>=D.front&&u<D.foot&&q>=D.main[0]+.22&&q<=D.right[1]-.22)
+  return u<topU-.26||q<D.median[0]-.25||q>D.median[1]+.25;
+ if(u<D.foot&&u>33&&q<-16&&q>-43){
+  if(u>=sideU)return abs(q-D.sideQ)<D.sideWidth/2-.18;
+  return closestLane(q,u)[0]<3.53
+ }
+ if(u<D.foot&&u>=43&&q>D.park&&q<47)return true;
+ return false
+}
+const forecourtRoute=[[-45,72],[-36,74.7],[-20,74.5],[-7,73.3],[5,72],[15,69],[21,65],[18,62],[5,61.8],[-9,62],[-18,61],[-20.2,58],[-20.2,56.4],...lakeLane].map(([q,u])=>court(q,u));
+
+
+const itinerary=[...path.slice(0,13),...schoolWalk,...path.slice(15,19),...forecourtRoute,...path.slice(31,32),[62,-89],[61,-102],[57,-104],...bridgeLine.slice().reverse(),[18.2,-110],[20,-134],[21,-148],[38,-151],[49,-133],[54,-119],[54,-112],[61,-102],[64,-76],...path.slice(32)];
 const tourCurve=curve(itinerary,true),lengthTour=tourCurve.getLength(),onTour=t=>{let a=tourCurve.getPointAt((t%1+1)%1);return [a.x,a.z]};
 const shorePts=curve(outline,true).getSpacedPoints(512).map(v=>[v.x,v.z]);
 function lakeSurface(x,z){
@@ -162,19 +219,12 @@ for(let i=1;i<shorePts.length;i++){
 }
 const trail=tourCurve.getSpacedPoints(1100),fork=curve(north).getSpacedPoints(220);
 function distSq(line,x,z){let k=1e8;for(let v of line){let a=v.x-x,b=v.z-z;k=min(k,a*a+b*b)}return k}
-walkway(path.slice(2,24),4.6,false,4,.025);walkway(north,3.7,false,3,.019,0xe7dbbd);
-walkway([[99,-66],[86,-69],[79,-70],[64,-73],[50,-70]],4,false,4,.024);walkway([[91,-66],[86,-88],[74,-143],[98,-207]],5.7,false,4,.021,0xc5c1b7);
+walkway(path.slice(2,20),4.6,false,4,.025);walkway(north,3.7,false,3,.019,0xe7dbbd);
+walkway([[79,-70],[64,-73],[50,-70]],4,false,4,.024);walkway([[86,-65],[86,-88],[74,-143],[98,-207]],5.7,false,4,.021,0xc5c1b7);
 walkway([[2,15],[31,15],[64,15]],9.78,false,4,.028);
 walkway(schoolWalk,6.5,false,4,.029);floor(34,32,55,29,.021);floor(134,33,32,34,.022);
 floor(31,19,79,15,.023);
-const A=-1.325,C=cos(A),S=sin(A),LX=115,LZ=-116;
-function local(x,z){return [(x-LX)*C-(z-LZ)*S,(x-LX)*S+(z-LZ)*C]}
-function world(u,v){return [LX+u*C+v*S,LZ-u*S+v*C]}
-function rotBox(u,y,v,w,h,d,col){let [x,z]=world(u,v);box(x,y,z,w,h,d,col,A)}
-function rise(x,z){let [u,v]=local(x,z);
- if(u<38||u>55||abs(v)>18)return 0;
- return clamp((55-u)*.4,0,.72)+clamp((45.8-u)*.4,0,.54)
-}
+
 function bridgeDist(x,z){return (z+66.58+(x-28)*.156)*.988}
 for(let i=0;i<32;i++){
  let x=10+i*1.25,z=-66.58-(x-28)*.156;
@@ -199,8 +249,8 @@ function words(str,w,h,x,y,z,color='#fffbdf',ang=0){
 function library(){
  const data=Uint8Array.from(atob('Z2xURgIAAACgLgAA5BkAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmlldyI6MCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjE2LCJtYXgiOlstMzQuMCwyNy4wNDAwMDA5MTU1MjczNDQsMTYuMF0sIm1pbiI6Wy01Mi4wLDI0LjAsLTE2LjBdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MSwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjE2LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjI0LCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MjQsIm1heCI6WzQ0Ljc1LDYuOTA5OTk5ODQ3NDEyMTA5LDE3LjBdLCJtaW4iOlszOC4yNSw2LjI4OTk5OTk2MTg1MzAyNywtMTcuMF0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3Ijo0LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MjQsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3Ijo1LCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6MzYsInR5cGUiOiJTQ0FMQVIifSx7ImJ1ZmZlclZpZXciOjYsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyNCwibWF4IjpbLTQ4LjE1MDAwMTUyNTg3ODkwNiwyMS42MTAwMDA2MTAzNTE1NjIsMjkuMjVdLCJtaW4iOlstODcuODQ5OTk4NDc0MTIxMSwyMC45ODk5OTk3NzExMTgxNjQsLTcuMjVdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6NywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjI0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6OCwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjM2LCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3Ijo5LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsIm1heCI6Wy0zMy4xNTAwMDE1MjU4Nzg5MDYsMjcuMzk5OTk5NjE4NTMwMjczLDE3LjVdLCJtaW4iOlstNTIuODQ5OTk4NDc0MTIxMDk0LDIzLjcxNTAwMDE1MjU4Nzg5LC0xNy41XSwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEwLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxMSwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjYwLCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjoxMiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJtYXgiOlstMTUuMTQ5OTk5NjE4NTMwMjczLDMxLjc4MDAwMDY4NjY0NTUwOCwxOS41XSwibWluIjpbLTM0Ljg0OTk5ODQ3NDEyMTA5NCwyNy43MTUwMDAxNTI1ODc4OSwtMTkuNV0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxMywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MTQsImNvbXBvbmVudFR5cGUiOjUxMjMsImNvdW50Ijo2MCwidHlwZSI6IlNDQUxBUiJ9LHsiYnVmZmVyVmlldyI6MTUsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjozMiwibWF4IjpbMi44NDk5OTk5MDQ2MzI1Njg0LDI3LjU5MDAwMDE1MjU4Nzg5LDE4LjVdLCJtaW4iOlstMTYuODUwMDAwMzgxNDY5NzI3LDIzLjcxNTAwMDE1MjU4Nzg5LC0xOC41XSwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjE2LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxNywiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjYwLCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjoxOCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJtYXgiOlszOC44NDk5OTg0NzQxMjEwOTQsMTUuMjEwMDAwMDM4MTQ2OTczLDE2LjVdLCJtaW4iOlsyNS4xNDk5OTk2MTg1MzAyNzMsMTEuNzE1MDAwMTUyNTg3ODksLTE2LjVdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MTksImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjozMiwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjIwLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NjAsInR5cGUiOiJTQ0FMQVIifV0sImFzc2V0Ijp7ImV4dHJhcyI6eyJzY3VsdGFfeXVwIjp0cnVlfSwiZ2VuZXJhdG9yIjoic2N1bHRhLWNvcmUgMC40IiwidmVyc2lvbiI6IjIuMCJ9LCJidWZmZXJWaWV3cyI6W3siYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoxOTIsImJ5dGVPZmZzZXQiOjAsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoxOTIsImJ5dGVPZmZzZXQiOjE5MiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ4LCJieXRlT2Zmc2V0IjozODQsInRhcmdldCI6MzQ5NjN9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjQzMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjI4OCwiYnl0ZU9mZnNldCI6NzIwLCJ0YXJnZXQiOjM0OTYyfSx7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6NzIsImJ5dGVPZmZzZXQiOjEwMDgsInRhcmdldCI6MzQ5NjN9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjEwODAsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjEzNjgsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjo3MiwiYnl0ZU9mZnNldCI6MTY1NiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MTcyOCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MjExMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6MjQ5NiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MjYxNiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MzAwMCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6MzM4NCwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MzUwNCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6Mzg4OCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6NDI3MiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6NDM5MiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6NDc3NiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6NTE2MCwidGFyZ2V0IjozNDk2M31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjo1MjgwfV0sIm1hdGVyaWFscyI6W3sibmFtZSI6InJnYl8wLjk1XzAuOTNfMC44NiIsInBick1ldGFsbGljUm91Z2huZXNzIjp7ImJhc2VDb2xvckZhY3RvciI6WzAuODkwMDA1NDY5MzIyMjA0NiwwLjg0ODA4ODM4MzY3NDYyMTYsMC43MTA1NjY2Mzk5MDAyMDc1LDEuMF0sIm1ldGFsbGljRmFjdG9yIjowLjAsInJvdWdobmVzc0ZhY3RvciI6MC41fX0seyJuYW1lIjoicmdiXzAuODhfMC44N18wLjgyIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC43NDg0MTQyMTg0MjU3NTA3LDAuNzI5MzQ3MTY5Mzk5MjYxNSwwLjYzODI4MzI1MjcxNjA2NDUsMS4wXSwibWV0YWxsaWNGYWN0b3IiOjAuMCwicm91Z2huZXNzRmFjdG9yIjowLjV9fSx7Im5hbWUiOiJyZ2JfMC4yM18wLjI5XzAuMzQiLCJwYnJNZXRhbGxpY1JvdWdobmVzcyI6eyJiYXNlQ29sb3JGYWN0b3IiOlswLjA0MzIzMzYzNjc2NjY3MjEzNCwwLjA2ODM4NDg1NTk4NTY0MTQ4LDAuMDk0NjI5NjM3ODk3MDE0NjIsMS4wXSwibWV0YWxsaWNGYWN0b3IiOjAuMCwicm91Z2huZXNzRmFjdG9yIjowLjV9fV0sIm1lc2hlcyI6W3sibmFtZSI6ImdhYmxlMCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjoxLCJQT1NJVElPTiI6MH0sImluZGljZXMiOjIsIm1hdGVyaWFsIjowLCJtb2RlIjo0fV19LHsibmFtZSI6InBvcnRpY28iLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6NCwiUE9TSVRJT04iOjN9LCJpbmRpY2VzIjo1LCJtYXRlcmlhbCI6MSwibW9kZSI6NH1dfSx7Im5hbWUiOiJyZWFyQ2FwIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JNQUwiOjcsIlBPU0lUSU9OIjo2fSwiaW5kaWNlcyI6OCwibWF0ZXJpYWwiOjIsIm1vZGUiOjR9XX0seyJuYW1lIjoicm9vZjAiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MTAsIlBPU0lUSU9OIjo5fSwiaW5kaWNlcyI6MTEsIm1hdGVyaWFsIjoyLCJtb2RlIjo0fV19LHsibmFtZSI6InJvb2YxIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JNQUwiOjEzLCJQT1NJVElPTiI6MTJ9LCJpbmRpY2VzIjoxNCwibWF0ZXJpYWwiOjIsIm1vZGUiOjR9XX0seyJuYW1lIjoicm9vZjIiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MTYsIlBPU0lUSU9OIjoxNX0sImluZGljZXMiOjE3LCJtYXRlcmlhbCI6MiwibW9kZSI6NH1dfSx7Im5hbWUiOiJyb29mNCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjoxOSwiUE9TSVRJT04iOjE4fSwiaW5kaWNlcyI6MjAsIm1hdGVyaWFsIjoyLCJtb2RlIjo0fV19XSwibm9kZXMiOlt7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTAifSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTEiLCJzY2FsZSI6WzEuMCwxLjEyNSwxLjEyNV0sInRyYW5zbGF0aW9uIjpbMTguMCwxLjAsLTEuNzc2MzU2ODM5NDAwMjUwNWUtMTRdfSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTIiLCJzY2FsZSI6WzEuMCwxLjA2MjUsMS4wNjI1XSwidHJhbnNsYXRpb24iOlszNi4wLC0xLjUsLTMuNTUyNzEzNjc4ODAwNTAxZS0xNV19LHsibWVzaCI6MCwibmFtZSI6ImdhYmxlMyIsInNjYWxlIjpbMS4zMzMzMzMzNzMwNjk3NjMyLDEuMTI1LDEuMTI1XSwidHJhbnNsYXRpb24iOls3MS4zMzMzMzU4NzY0NjQ4NCwtNy4wLC0zLjU1MjcxMzY3ODgwMDUwMWUtMTVdfSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTQiLCJzY2FsZSI6WzAuNjY2NjY2Njg2NTM0ODgxNiwwLjkzNzUsMC45Mzc1XSwidHJhbnNsYXRpb24iOls2MC42NjY2Njc5MzgyMzI0MiwtMTAuNSwtMC4wXX0seyJtZXNoIjoxLCJuYW1lIjoicG9ydGljbyJ9LHsibWVzaCI6MSwibmFtZSI6InJlYXIiLCJzY2FsZSI6WzUuODQ2MTUzNzM2MTE0NTAyLDMzLjg3MDk2Nzg2NDk5MDIzNCwxLjAyOTQxMTc5Mjc1NTEyN10sInRyYW5zbGF0aW9uIjpbLTMxMC42MTUzODY5NjI4OTA2LC0yMTMuMDQ4Mzg1NjIwMTE3MiwxMS4wXX0seyJtZXNoIjoyLCJuYW1lIjoicmVhckNhcCJ9LHsibWVzaCI6MywibmFtZSI6InJvb2YwIn0seyJtZXNoIjo0LCJuYW1lIjoicm9vZjEifSx7Im1lc2giOjUsIm5hbWUiOiJyb29mMiJ9LHsibWVzaCI6NCwibmFtZSI6InJvb2YzIiwic2NhbGUiOlsxLjMwNDU2ODUyOTEyOTAyODMsMS4wLDEuMF0sInRyYW5zbGF0aW9uIjpbNDYuNjE0MjEyMDM2MTMyODEsLTguMCwyLjQ4Njg5OTU3NTE2MDM1MDdlLTE0XX0seyJtZXNoIjo2LCJuYW1lIjoicm9vZjQifSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMCIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsMzguNzA5Njc4NjQ5OTAyMzQ0LDAuOTQxMTc2NDc0MDk0MzkwOV0sInRyYW5zbGF0aW9uIjpbLTE1Ny45MjMwODA0NDQzMzU5NCwtMjQzLjQ4Mzg3MTQ1OTk2MDk0LDEuNzc2MzU2ODM5NDAwMjUwNWUtMTVdfSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMSIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsNDUuMTYxMjg5MjE1MDg3ODksMS4wNTg4MjM1ODU1MTAyNTRdLCJ0cmFuc2xhdGlvbiI6Wy0xMzkuOTIzMDgwNDQ0MzM1OTQsLTI4NC4wNjQ1MTQxNjAxNTYyNSwzLjU1MjcxMzY3ODgwMDUwMWUtMTVdfSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMiIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsMzguNzA5Njc4NjQ5OTAyMzQ0LDEuMF0sInRyYW5zbGF0aW9uIjpbLTEyMS45MjMwODA0NDQzMzU5NCwtMjQzLjQ4Mzg3MTQ1OTk2MDk0LDMuNTUyNzEzNjc4ODAwNTAxZS0xNV19LHsibWVzaCI6MSwibmFtZSI6IndpbmczIiwic2NhbGUiOlszLjY5MjMwNzcxMDY0NzU4MywzMi4yNTgwNjQyNzAwMTk1Mywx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'),s=>s.charCodeAt(0)).buffer,sz=new DataView(data).getUint32(12,true),glb=JSON.parse(new TextDecoder().decode(new Uint8Array(data,20,sz)));
  function attr(n){let a=glb.accessors[n],v=glb.bufferViews[a.bufferView],dim=a.type=='VEC3'?3:1,arr=a.componentType==5126?Float32Array:Uint16Array;return new T.BufferAttribute(new arr(data,28+sz+(v.byteOffset||0)+(a.byteOffset||0),dim*a.count).slice(),dim)}
- for(let node of glb.nodes){let p=glb.meshes[node.mesh].primitives[0],g=new T.BufferGeometry();g.setAttribute('position',attr(p.attributes.POSITION));g.setAttribute('normal',attr(p.attributes.NORMAL));g.setIndex(attr(p.indices));if(node.scale)g.scale(...node.scale);if(node.translation)g.translate(...node.translation);mesh(g,paint(node.name.startsWith('roof')?0x4b5053:0xefece3),0,0,-66)}
- const frame=0x444b50, plaster=0xf6f2e8;
+ for(let node of glb.nodes){if(node.name==="portico")continue;let p=glb.meshes[node.mesh].primitives[0],g=new T.BufferGeometry();g.setAttribute('position',attr(p.attributes.POSITION));g.setAttribute('normal',attr(p.attributes.NORMAL));g.setIndex(attr(p.indices));if(node.scale)g.scale(...node.scale);if(node.translation)g.translate(...node.translation);if(/^(gable|roof|wing)4$/.test(node.name))g.scale(1,.67,1);mesh(g,paint(node.name.startsWith('roof')?0x3c4140:0xdac8aa),0,0,-66)}
+ const frame=0x444b50, plaster=0xe2ceae;
  const glass=paint(0xffffff,{emissive:0x000000});
  window.glass=glass;
  function facade(cx,cz,length,h,ang,side=false){
@@ -228,40 +278,20 @@ function library(){
  put(0,h-.44,.84,length,.74,1.6,plaster);
  for(let i=1;i<=3;i++)put(-length/2+i*length/4,(h-8)/2,.54,.27,h-8,.48,plaster)
  }}
- for(let [a,b,h,d] of [[-52,-34,24,16],[-34,-16,28,18],[-16,2,24,17],[2,26,20,18],[26,38,12,15]]){
+ for(let [a,b,h,d] of [[-52,-34,24,16],[-34,-16,28,18],[-16,2,24,17],[2,26,20,18],[26,38,8,15]]){
  let x=(a+b)/2,w=b-a;
  stop(x,-66,w+1,2*d+1.6);
  facade(x,-66+d,w,h,0);facade(x,-66-d,w,h,PI);
  for(let s of [-1,1]){
- let end=s===1?b:a,baseH=s===1?({38:0,26:12,2:20,'-16':24,'-34':28}[end]):(end===-52?0:h);
- if(!baseH)facade(end,-66,d*2,h,s*PI/2,true);
- else for(let j=baseH;j<h;j+=4)for(let i=-d+2;i<d-1;i+=1.6){
+ let end=s===1?b:a,baseH=s===1?({38:0,26:8,2:20,'-16':24,'-34':28}[end]):(end===-52?0:h);
+ if(!baseH&&end!==38)facade(end,-66,d*2,h,s*PI/2,true);
+ else if(end!==38&&end!==26)for(let j=baseH;j<h;j+=4)for(let i=-d+2;i<d-1;i+=1.6){
  box(end+s*.1,j+2,-66+i,.21,2.4,1.43,0x65808c,0,0,0,glass);box(end+s*.25,j+2.4,-66+i,.09,.09,1.45,frame)}
- for(let i=-d+1;i<d;i+=.93){let height=(d-abs(i))*.19;box(end+s*.07,h+height/2,-66+i,.14,height,.056,0x999992)}
+ if(end===38||end===26)continue;for(let i=-d+1;i<d;i+=.93){let height=(d-abs(i))*.19;box(end+s*.07,h+height/2,-66+i,.14,height,.056,0x999992)}
  for(let side of [-1,1]){let dz=d+1.5;beam(new V(end+s*.84,h+d*.19+.21,-66),new V(end+s*.84,h-.08,-66+side*dz),.39,0x4a5051,cube)}
  }}
 // Local axes: longitudinal axis through the gables, transverse towards the lake.
 facade(-68,-37.5,38,20,0);facade(-87,-55,35,20,-PI/2,true);facade(-49,-55,35,20,PI/2,true);
-for(let s of [-1,1])for(let i=0;i<7;i++){
- let v=s*(6.8+i*1.46);
- instance(rod,44,3.78,-66+v,.41,5.2,.41,0xeee8db);
- stop(44,-66+v,.42,.42);
-}
-for(let k=-6;k<=6;k++){
- let v=k*1.3;
- box(38.81,3.61,-66+v,.27,4.6,1.22,0x263e47);
- box(38.99,3.77,-66+v,.034,.046,1.25,0xffcb68);
- box(38.99,3.62,-66+v,.034,.046,1.25,0xffcb68);
- box(39,2.6,-66+v+.44,.07,.67,.046,0xe1c99e)
-}
-for(let k=0;k<4;k++)box((38+55-.45*k)/2,.09+.18*k,-66,17-.45*k,.18,36,0xc0b9ad);
-for(let k=0;k<3;k++) box((38+45.8-.45*k)/2,.81+.18*k,-66,7.8-.45*k,.18,34,0xc8c2b5);
-box(45.8,.76,-66,.14,.12,34,0x7d827b);
-for(let j=-21;j<=21;j++){let v=j*.62;box(38.5,11.53+(13-abs(v))*.09,-66+v,.21,1.7+(13-abs(v))*.175,.093,0x555c5b)}
-for(let j=-19;j<20;j++){
- box(38.38,11.65+(13-abs(j*.63))*.09,-66+j*.63,.11,1.55+(13-abs(j*.63))*.175,.62,0x42616b)
-}
-stop(38.46,-66,.95,31);
 
 flush();
 }
@@ -269,30 +299,416 @@ flush();
 const libGroup=new T.Group();let before=scene.children.length;
 library();
 for(let o of scene.children.slice(before))libGroup.add(o);
-libGroup.rotation.y=A;libGroup.position.set(LX+66*S,0,LZ+66*C);scene.add(libGroup);
+libGroup.rotation.y=A;libGroup.scale.y=.97;libGroup.position.set(LX+66*S,topY,LZ+66*C);scene.add(libGroup);
 for(let o of obstacles){let [x,z]=world(o[0],o[1]+66);o[0]=x;o[1]=z;o[4]=C;o[5]=S}
-function plaza(u,v,w,d,h){
- const [x,z]=world(u,v);let t=paving.clone();t.repeat.set(w/4.4,d/4.4);
- let g=new T.PlaneGeometry(w,d);g.rotateX(-PI/2);let m=mesh(g,paint(0xffffff,{map:t}),x,h,z,false);m.rotation.y=A;m.receiveShadow=true
+// Library forecourt. All measurements here are relative to the original Sculta shell.
+flush();
+const lampMat=paint(0xffefcc,{emissive:0x997434});
+const libDetail=new T.Group();libDetail.position.set(LX,0,LZ);libDetail.rotation.y=B;scene.add(libDetail);
+const foliageLOD=[],glyphData={"中":[["moveTo",588,611],["quadraticCurveTo",635,635,687,635],["quadraticCurveTo",754,635,785.5,586.5],["quadraticCurveTo",817,538,817,510],["quadraticCurveTo",817,479,788,468],["quadraticCurveTo",773,462,742.5,430.0],["quadraticCurveTo",712,398,691,364],["quadraticCurveTo",707,338,707.0,325.5],["quadraticCurveTo",707,313,700.0,305.5],["quadraticCurveTo",693,298,671.5,298.0],["quadraticCurveTo",650,298,624.5,288.0],["quadraticCurveTo",599,278,569,261],["quadraticCurveTo",568,124,564.5,34.0],["quadraticCurveTo",561,-56,549.0,-119.0],["quadraticCurveTo",537,-182,533.5,-187.5],["quadraticCurveTo",530,-193,526,-193],["quadraticCurveTo",512,-193,501.5,-147.5],["quadraticCurveTo",491,-102,473,208],["quadraticCurveTo",435,184,403.5,184.0],["quadraticCurveTo",372,184,340,201],["quadraticCurveTo",341,194,341,188],["quadraticCurveTo",341,157,318.0,157.0],["quadraticCurveTo",295,157,249.5,204.0],["quadraticCurveTo",204,251,204,304],["quadraticCurveTo",204,320,210.0,346.5],["quadraticCurveTo",216,373,216.0,397.0],["quadraticCurveTo",216,421,197.0,440.0],["quadraticCurveTo",178,459,178,469],["quadraticCurveTo",178,474,185.5,474.0],["quadraticCurveTo",193,474,219.5,457.5],["quadraticCurveTo",246,441,275,412],["quadraticCurveTo",347,470,475,555],["quadraticCurveTo",447,624,447,688],["quadraticCurveTo",447,731,463,755],["quadraticCurveTo",468,794,503,794],["quadraticCurveTo",519,794,540.5,782.0],["quadraticCurveTo",562,770,577.5,737.0],["quadraticCurveTo",593,704,593.0,677.0],["quadraticCurveTo",593,650,588,611],["moveTo",480,611],["quadraticCurveTo",485,635,485,670],["quadraticCurveTo",485,724,478,724],["quadraticCurveTo",476,724,473,718],["quadraticCurveTo",469,696,469.0,671.5],["quadraticCurveTo",469,647,480,611],["moveTo",574,432],["quadraticCurveTo",591,409,600.5,409.0],["quadraticCurveTo",610,409,633,439],["lineTo",685,506],["quadraticCurveTo",715,544,715.0,557.5],["quadraticCurveTo",715,571,687.0,571.0],["quadraticCurveTo",659,571,627.5,557.5],["quadraticCurveTo",596,544,581,527],["quadraticCurveTo",577,489,574,432],["moveTo",468,426],["quadraticCurveTo",375,340,339,286],["quadraticCurveTo",339,268,338,254],["quadraticCurveTo",342,253,346,253],["quadraticCurveTo",359,253,384.0,268.5],["quadraticCurveTo",409,284,467,329],["quadraticCurveTo",467,401,468,426]],"山":[["moveTo",818,162],["quadraticCurveTo",826,222,826.0,254.0],["quadraticCurveTo",826,286,819.5,305.5],["quadraticCurveTo",813,325,798.0,337.5],["quadraticCurveTo",783,350,783.0,364.5],["quadraticCurveTo",783,379,798.0,388.0],["quadraticCurveTo",813,397,832,397],["quadraticCurveTo",867,397,892.5,364.0],["quadraticCurveTo",918,331,918,293],["quadraticCurveTo",918,286,917,279],["quadraticCurveTo",902,188,900.0,131.0],["quadraticCurveTo",898,74,869.5,11.5],["quadraticCurveTo",841,-51,824,-51],["quadraticCurveTo",813,-51,801.0,-25.0],["quadraticCurveTo",789,1,789,48],["quadraticCurveTo",789,63,790,81],["quadraticCurveTo",728,99,677.5,99.0],["quadraticCurveTo",627,99,567,89],["quadraticCurveTo",568,65,566.0,55.0],["quadraticCurveTo",564,45,555.0,45.0],["quadraticCurveTo",546,45,505,75],["quadraticCurveTo",429,56,393.0,38.0],["quadraticCurveTo",357,20,306,-23],["quadraticCurveTo",267,-56,240.0,-56.0],["quadraticCurveTo",213,-56,192.5,-20.5],["quadraticCurveTo",172,15,172.0,26.5],["quadraticCurveTo",172,38,184,50],["quadraticCurveTo",211,77,211.0,121.0],["quadraticCurveTo",211,165,192,218],["quadraticCurveTo",184,240,184.0,268.5],["quadraticCurveTo",184,297,201.5,326.0],["quadraticCurveTo",219,355,236,355],["quadraticCurveTo",243,355,246.5,351.0],["quadraticCurveTo",250,347,246.0,338.5],["quadraticCurveTo",242,330,242.0,312.0],["quadraticCurveTo",242,294,261,263],["quadraticCurveTo",306,184,306,106],["quadraticCurveTo",388,126,470,151],["quadraticCurveTo",472,216,473,316],["lineTo",475,494],["quadraticCurveTo",475,531,464.5,579.5],["quadraticCurveTo",454,628,446.5,644.0],["quadraticCurveTo",439,660,439.0,666.0],["quadraticCurveTo",439,672,452.5,672.0],["quadraticCurveTo",466,672,507.5,657.5],["quadraticCurveTo",549,643,572.5,613.5],["quadraticCurveTo",596,584,596,533],["quadraticCurveTo",596,513,592,487],["quadraticCurveTo",565,311,568,171],["quadraticCurveTo",605,180,661.0,180.0],["quadraticCurveTo",717,180,774,172],["quadraticCurveTo",770,193,770.0,201.5],["quadraticCurveTo",770,210,773,210],["quadraticCurveTo",776,210,785.5,187.0],["quadraticCurveTo",795,164,818,162]],"图":[["moveTo",422,579],["quadraticCurveTo",399,602,385.0,610.5],["quadraticCurveTo",371,619,371,621],["quadraticCurveTo",371,631,453.5,667.5],["quadraticCurveTo",536,704,579.0,704.0],["quadraticCurveTo",622,704,651,690],["quadraticCurveTo",717,657,744.5,630.0],["quadraticCurveTo",772,603,783.5,559.0],["quadraticCurveTo",795,515,808.5,376.0],["quadraticCurveTo",822,237,822.0,156.0],["quadraticCurveTo",822,75,814.0,34.5],["quadraticCurveTo",806,-6,786.0,-42.5],["quadraticCurveTo",766,-79,734.0,-99.0],["quadraticCurveTo",702,-119,658.5,-119.0],["quadraticCurveTo",615,-119,572.5,-102.0],["quadraticCurveTo",530,-85,470,-48],["quadraticCurveTo",437,-79,349,-79],["quadraticCurveTo",314,-79,274.0,-45.0],["quadraticCurveTo",234,-11,209.5,42.5],["quadraticCurveTo",185,96,185.0,144.0],["quadraticCurveTo",185,192,204.5,303.0],["quadraticCurveTo",224,414,241.5,469.0],["quadraticCurveTo",259,524,259.0,544.5],["quadraticCurveTo",259,565,261.5,565.0],["quadraticCurveTo",264,565,270.0,535.0],["quadraticCurveTo",276,505,286,479],["quadraticCurveTo",316,410,316.0,382.0],["quadraticCurveTo",316,354,293.0,315.0],["quadraticCurveTo",270,276,257.0,214.5],["quadraticCurveTo",244,153,244,109],["quadraticCurveTo",244,40,313.5,6.5],["quadraticCurveTo",383,-27,437,-22],["quadraticCurveTo",369,63,354.0,102.0],["quadraticCurveTo",339,141,339.0,148.5],["quadraticCurveTo",339,156,342.5,156.0],["quadraticCurveTo",346,156,354,142],["quadraticCurveTo",395,68,466.5,15.0],["quadraticCurveTo",538,-38,615.0,-38.0],["quadraticCurveTo",692,-38,718.0,32.5],["quadraticCurveTo",744,103,744,219],["quadraticCurveTo",744,283,732.0,405.0],["quadraticCurveTo",720,527,681.0,581.5],["quadraticCurveTo",642,636,606,636],["quadraticCurveTo",583,636,553.0,627.0],["quadraticCurveTo",523,618,509,598],["quadraticCurveTo",548,564,549,509],["quadraticCurveTo",597,480,597.0,449.0],["quadraticCurveTo",597,418,575,373],["quadraticCurveTo",615,373,621,379],["quadraticCurveTo",623,381,626,381],["quadraticCurveTo",641,381,673.5,357.5],["quadraticCurveTo",706,334,706.0,315.0],["quadraticCurveTo",706,296,699.5,289.0],["quadraticCurveTo",693,282,682.0,282.0],["quadraticCurveTo",671,282,663.5,283.0],["quadraticCurveTo",656,284,645.5,284.0],["quadraticCurveTo",635,284,620.0,279.5],["quadraticCurveTo",605,275,600.5,275.0],["quadraticCurveTo",596,275,596.0,279.0],["quadraticCurveTo",596,283,610,294],["quadraticCurveTo",600,309,545,309],["quadraticCurveTo",534,283,496,235],["quadraticCurveTo",508,235,519.0,238.0],["quadraticCurveTo",530,241,531.5,246.5],["quadraticCurveTo",533,252,538.5,252.0],["quadraticCurveTo",544,252,576.5,233.5],["quadraticCurveTo",609,215,609.0,204.0],["quadraticCurveTo",609,193,594.5,176.5],["quadraticCurveTo",580,160,563,152],["quadraticCurveTo",551,137,530,117],["quadraticCurveTo",579,116,606.0,99.0],["quadraticCurveTo",633,82,633,54],["quadraticCurveTo",633,41,624.5,37.5],["quadraticCurveTo",616,34,562.5,34.0],["quadraticCurveTo",509,34,480.0,51.5],["quadraticCurveTo",451,69,451,89],["quadraticCurveTo",451,97,464.5,119.5],["quadraticCurveTo",478,142,491,140],["quadraticCurveTo",494,143,501.5,153.0],["quadraticCurveTo",509,163,514,167],["quadraticCurveTo",477,187,458,201],["quadraticCurveTo",438,186,414.0,180.0],["quadraticCurveTo",390,174,354.0,174.0],["quadraticCurveTo",318,174,309.0,181.5],["quadraticCurveTo",300,189,296.5,210.0],["quadraticCurveTo",293,231,293,242],["quadraticCurveTo",293,274,349.0,317.5],["quadraticCurveTo",405,361,484,362],["quadraticCurveTo",518,406,518,447],["quadraticCurveTo",518,455,513.5,455.0],["quadraticCurveTo",509,455,505,454],["quadraticCurveTo",464,404,435.0,379.5],["quadraticCurveTo",406,355,386,355],["quadraticCurveTo",363,355,363,377],["quadraticCurveTo",363,435,396,461],["quadraticCurveTo",393,466,393,468],["quadraticCurveTo",393,476,434,490],["quadraticCurveTo",446,502,453.5,518.0],["quadraticCurveTo",461,534,461.0,544.0],["quadraticCurveTo",461,554,454.0,561.5],["quadraticCurveTo",447,569,436.5,569.0],["quadraticCurveTo",426,569,417.0,563.5],["quadraticCurveTo",408,558,404.5,556.5],["quadraticCurveTo",401,555,401,557],["quadraticCurveTo",401,560,422,579],["moveTo",436,287],["quadraticCurveTo",399,273,381.5,264.5],["quadraticCurveTo",364,256,358.5,249.5],["quadraticCurveTo",353,243,353,231],["quadraticCurveTo",353,222,360.0,222.0],["quadraticCurveTo",367,222,392.5,238.0],["quadraticCurveTo",418,254,436,287]],"书":[["moveTo",534,301],["quadraticCurveTo",573,308,606.5,308.0],["quadraticCurveTo",640,308,664.0,303.0],["quadraticCurveTo",688,298,705.0,287.0],["quadraticCurveTo",722,276,736.5,263.5],["quadraticCurveTo",751,251,767.0,232.5],["quadraticCurveTo",783,214,784.5,208.0],["quadraticCurveTo",786,202,786,194],["quadraticCurveTo",786,166,774,159],["quadraticCurveTo",768,154,751.0,128.0],["quadraticCurveTo",734,102,718.5,85.5],["quadraticCurveTo",703,69,667.5,47.0],["quadraticCurveTo",632,25,620.0,21.0],["quadraticCurveTo",608,17,594,17],["quadraticCurveTo",553,17,524,40],["quadraticCurveTo",529,-53,529.0,-85.5],["quadraticCurveTo",529,-118,518.5,-137.5],["quadraticCurveTo",508,-157,498.5,-157.0],["quadraticCurveTo",489,-157,464.0,-113.0],["quadraticCurveTo",439,-69,439.0,-41.5],["quadraticCurveTo",439,-14,445.0,16.0],["quadraticCurveTo",451,46,450,166],["quadraticCurveTo",402,141,372.5,120.5],["quadraticCurveTo",343,100,304.0,63.5],["quadraticCurveTo",265,27,248,27],["quadraticCurveTo",239,27,233.5,35.0],["quadraticCurveTo",228,43,218.0,79.5],["quadraticCurveTo",208,116,208,135],["quadraticCurveTo",208,149,219,152],["quadraticCurveTo",243,161,255.0,171.0],["quadraticCurveTo",267,181,304,204],["quadraticCurveTo",353,262,397,311],["quadraticCurveTo",398,320,398.0,327.0],["quadraticCurveTo",398,334,393,335],["quadraticCurveTo",379,324,360,324],["quadraticCurveTo",324,324,280.5,361.5],["quadraticCurveTo",237,399,237,411],["quadraticCurveTo",237,415,243,415],["lineTo",256,414],["quadraticCurveTo",278,414,296,427],["quadraticCurveTo",359,472,394,493],["quadraticCurveTo",394,567,400.5,604.0],["quadraticCurveTo",407,641,414.0,651.0],["quadraticCurveTo",421,661,441,661],["quadraticCurveTo",484,661,511.5,646.0],["quadraticCurveTo",539,631,535,604],["quadraticCurveTo",534,596,534.0,579.0],["quadraticCurveTo",534,562,535,542],["quadraticCurveTo",564,546,606.0,524.5],["quadraticCurveTo",648,503,648.0,477.0],["quadraticCurveTo",648,451,624,439],["quadraticCurveTo",612,433,583.0,402.5],["quadraticCurveTo",554,372,535,339],["moveTo",452,520],["quadraticCurveTo",453,540,449.5,567.0],["quadraticCurveTo",446,594,442.5,603.0],["quadraticCurveTo",439,612,434,612],["quadraticCurveTo",421,612,421,564],["quadraticCurveTo",421,547,424,508],["quadraticCurveTo",433,515,452,520],["moveTo",523,112],["quadraticCurveTo",547,102,568,102],["quadraticCurveTo",617,102,646.5,153.0],["quadraticCurveTo",676,204,676,223],["quadraticCurveTo",676,233,664.5,233.0],["quadraticCurveTo",653,233,610.0,224.5],["quadraticCurveTo",567,216,527,201],["quadraticCurveTo",525,148,523,112],["moveTo",799,581],["quadraticCurveTo",799,560,785.5,547.5],["quadraticCurveTo",772,535,753.0,535.0],["quadraticCurveTo",734,535,728,544],["quadraticCurveTo",715,563,687.0,577.5],["quadraticCurveTo",659,592,646.5,592.0],["quadraticCurveTo",634,592,621.5,585.0],["quadraticCurveTo",609,578,604.5,568.0],["quadraticCurveTo",600,558,595.5,558.0],["quadraticCurveTo",591,558,591,561],["quadraticCurveTo",591,570,605.5,592.5],["quadraticCurveTo",620,615,649.5,633.5],["quadraticCurveTo",679,652,695,652],["quadraticCurveTo",719,652,759.0,635.5],["quadraticCurveTo",799,619,799,581]],"馆":[["moveTo",715,572],["quadraticCurveTo",745,576,772,576],["quadraticCurveTo",849,576,882.5,543.5],["quadraticCurveTo",916,511,916.0,484.0],["quadraticCurveTo",916,457,893,457],["quadraticCurveTo",890,457,885.0,458.0],["quadraticCurveTo",880,459,873,459],["quadraticCurveTo",854,459,817.0,450.5],["quadraticCurveTo",780,442,726,442],["lineTo",661,444],["quadraticCurveTo",632,444,616.0,427.0],["quadraticCurveTo",600,410,600.0,390.0],["quadraticCurveTo",600,370,604,358],["quadraticCurveTo",650,386,671,410],["quadraticCurveTo",684,424,705,424],["quadraticCurveTo",737,424,768.0,393.0],["quadraticCurveTo",799,362,799,339],["quadraticCurveTo",799,329,793,322],["quadraticCurveTo",763,289,763.0,280.0],["quadraticCurveTo",763,271,771.5,266.0],["quadraticCurveTo",780,261,780,252],["quadraticCurveTo",780,233,754.5,216.5],["quadraticCurveTo",729,200,709,170],["quadraticCurveTo",760,165,797.5,143.5],["quadraticCurveTo",835,122,835,103],["quadraticCurveTo",835,93,825,73],["quadraticCurveTo",795,15,795.0,6.0],["quadraticCurveTo",795,-3,806,-9],["quadraticCurveTo",824,-19,824,-35],["quadraticCurveTo",824,-46,815.0,-53.0],["quadraticCurveTo",806,-60,795.0,-60.0],["quadraticCurveTo",784,-60,777,-59],["quadraticCurveTo",735,-51,700.0,-51.0],["quadraticCurveTo",665,-51,610,-71],["quadraticCurveTo",611,-133,596.5,-133.0],["quadraticCurveTo",582,-133,552.5,-87.5],["quadraticCurveTo",523,-42,523,58],["quadraticCurveTo",523,94,527.5,175.0],["quadraticCurveTo",532,256,532,285],["lineTo",530,325],["quadraticCurveTo",530,364,553.0,397.0],["quadraticCurveTo",576,430,612,445],["quadraticCurveTo",679,472,735.5,498.5],["quadraticCurveTo",792,525,800.5,532.0],["quadraticCurveTo",809,539,809.0,544.5],["quadraticCurveTo",809,550,791.0,550.0],["quadraticCurveTo",773,550,747.0,537.5],["quadraticCurveTo",721,525,704.0,510.0],["quadraticCurveTo",687,495,669.0,487.0],["quadraticCurveTo",651,479,616.5,472.5],["quadraticCurveTo",582,466,546,448],["quadraticCurveTo",529,405,506.5,353.5],["quadraticCurveTo",484,302,478.5,295.5],["quadraticCurveTo",473,289,469,289],["quadraticCurveTo",456,289,446,339],["quadraticCurveTo",416,281,399.5,259.0],["quadraticCurveTo",383,237,346,221],["quadraticCurveTo",320,129,325,63],["quadraticCurveTo",406,183,421,183],["quadraticCurveTo",425,183,425.0,175.0],["quadraticCurveTo",425,167,415.5,135.5],["quadraticCurveTo",406,104,391.0,44.0],["quadraticCurveTo",376,-16,371.5,-41.5],["quadraticCurveTo",367,-67,354,-67],["quadraticCurveTo",336,-67,300.0,-30.0],["quadraticCurveTo",264,7,264,99],["quadraticCurveTo",264,141,272.0,195.5],["quadraticCurveTo",280,250,280.0,264.5],["quadraticCurveTo",280,279,272.5,291.5],["quadraticCurveTo",265,304,265.0,310.5],["quadraticCurveTo",265,317,283.0,331.0],["quadraticCurveTo",301,345,311.0,345.0],["quadraticCurveTo",321,345,344,316],["quadraticCurveTo",379,352,396.5,380.0],["quadraticCurveTo",414,408,414.0,417.5],["quadraticCurveTo",414,427,408.5,427.0],["quadraticCurveTo",403,427,392,417],["quadraticCurveTo",354,381,310,381],["quadraticCurveTo",295,381,279,385],["quadraticCurveTo",209,255,155.0,185.5],["quadraticCurveTo",101,116,84,116],["quadraticCurveTo",74,116,68.0,136.0],["quadraticCurveTo",62,156,62.0,170.0],["quadraticCurveTo",62,184,66.5,196.0],["quadraticCurveTo",71,208,77,211],["quadraticCurveTo",99,223,112.0,238.5],["quadraticCurveTo",125,254,166.5,323.5],["quadraticCurveTo",208,393,257.0,483.5],["quadraticCurveTo",306,574,320.0,606.0],["quadraticCurveTo",334,638,334.0,649.5],["quadraticCurveTo",334,661,327.0,672.5],["quadraticCurveTo",320,684,320.0,689.5],["quadraticCurveTo",320,695,327,695],["quadraticCurveTo",344,695,390.5,668.0],["quadraticCurveTo",437,641,437,610],["quadraticCurveTo",437,591,421,577],["quadraticCurveTo",379,540,362.0,521.0],["quadraticCurveTo",345,502,332,476],["quadraticCurveTo",384,507,404.5,507.0],["quadraticCurveTo",425,507,451,495],["quadraticCurveTo",449,504,449.0,513.5],["quadraticCurveTo",449,523,460.5,523.0],["quadraticCurveTo",472,523,510,497],["quadraticCurveTo",623,542,623,578],["quadraticCurveTo",623,589,614.0,596.5],["quadraticCurveTo",605,604,582.5,634.5],["quadraticCurveTo",560,665,560.0,674.0],["quadraticCurveTo",560,683,567.5,683.0],["quadraticCurveTo",575,683,591.0,676.5],["quadraticCurveTo",607,670,649,665],["quadraticCurveTo",674,661,692.5,636.5],["quadraticCurveTo",711,612,715,572],["moveTo",602,243],["quadraticCurveTo",612,243,636.0,254.5],["quadraticCurveTo",660,266,668.5,279.0],["quadraticCurveTo",677,292,677.0,299.0],["quadraticCurveTo",677,306,668,307],["quadraticCurveTo",647,309,637.0,312.5],["quadraticCurveTo",627,316,606,327],["quadraticCurveTo",603,282,602,243],["moveTo",583,135],["quadraticCurveTo",593,131,607.5,150.0],["quadraticCurveTo",622,169,622.0,175.5],["quadraticCurveTo",622,182,587,181],["quadraticCurveTo",585,167,583,135],["moveTo",603,1],["quadraticCurveTo",647,2,681.5,25.5],["quadraticCurveTo",716,49,716,76],["quadraticCurveTo",716,85,707.0,85.0],["quadraticCurveTo",698,85,675.0,73.0],["quadraticCurveTo",652,61,632.5,57.5],["quadraticCurveTo",613,54,585,54],["quadraticCurveTo",586,20,603,1]],"静":[["moveTo",724,418],["quadraticCurveTo",734,419,743,419],["quadraticCurveTo",783,419,819.5,398.5],["quadraticCurveTo",856,378,876.0,363.5],["quadraticCurveTo",896,349,896.0,333.0],["quadraticCurveTo",896,317,886,307],["quadraticCurveTo",852,275,836.5,256.5],["quadraticCurveTo",821,238,799,200],["quadraticCurveTo",801,191,801,184],["quadraticCurveTo",801,154,769,159],["quadraticCurveTo",761,160,748.0,160.0],["quadraticCurveTo",735,160,705,152],["quadraticCurveTo",705,12,701.0,-40.0],["quadraticCurveTo",697,-92,683.5,-108.5],["quadraticCurveTo",670,-125,618.0,-138.5],["quadraticCurveTo",566,-152,543.5,-152.0],["quadraticCurveTo",521,-152,513.5,-146.5],["quadraticCurveTo",506,-141,506.0,-133.0],["quadraticCurveTo",506,-125,517,-121],["quadraticCurveTo",572,-101,597.5,-83.0],["quadraticCurveTo",623,-65,632.5,-35.0],["quadraticCurveTo",642,-5,642.0,48.0],["quadraticCurveTo",642,101,640,126],["quadraticCurveTo",599,99,589.5,91.0],["quadraticCurveTo",580,83,570,83],["quadraticCurveTo",553,83,548.0,98.0],["quadraticCurveTo",543,113,543,135],["quadraticCurveTo",543,154,559,161],["quadraticCurveTo",590,176,603,198],["quadraticCurveTo",587,210,554,223],["quadraticCurveTo",550,225,550.0,229.5],["quadraticCurveTo",550,234,555.0,241.5],["quadraticCurveTo",560,249,583.0,268.5],["quadraticCurveTo",606,288,628,300],["lineTo",625,324],["quadraticCurveTo",565,282,541,282],["quadraticCurveTo",525,282,525,296],["quadraticCurveTo",525,301,530.0,323.0],["quadraticCurveTo",535,345,538.0,351.0],["quadraticCurveTo",541,357,544,357],["lineTo",551,354],["quadraticCurveTo",561,354,590.0,382.5],["quadraticCurveTo",619,411,647.0,449.5],["quadraticCurveTo",675,488,675.0,497.5],["quadraticCurveTo",675,507,660,505],["quadraticCurveTo",604,454,587,426],["quadraticCurveTo",583,419,576.0,419.0],["quadraticCurveTo",569,419,558.0,423.5],["quadraticCurveTo",547,428,544,429],["quadraticCurveTo",517,327,474,219],["quadraticCurveTo",489,133,489.0,54.5],["quadraticCurveTo",489,-24,475.5,-73.5],["quadraticCurveTo",462,-123,442,-123],["quadraticCurveTo",427,-123,402.0,-70.5],["quadraticCurveTo",377,-18,377,-5],["quadraticCurveTo",377,1,379.5,1.0],["quadraticCurveTo",382,1,399.5,-13.0],["quadraticCurveTo",417,-27,422.5,-27.0],["quadraticCurveTo",428,-27,430.0,-20.5],["quadraticCurveTo",432,-14,433.5,22.0],["quadraticCurveTo",435,58,434,113],["quadraticCurveTo",421,79,410,80],["quadraticCurveTo",402,46,391.5,28.5],["quadraticCurveTo",381,11,372,11],["quadraticCurveTo",365,11,361.0,29.0],["quadraticCurveTo",357,47,344,60],["quadraticCurveTo",340,65,340.0,77.0],["quadraticCurveTo",340,89,350.0,101.0],["quadraticCurveTo",360,113,360.0,126.5],["quadraticCurveTo",360,140,353,140],["quadraticCurveTo",349,140,339.5,132.0],["quadraticCurveTo",330,124,326,113],["quadraticCurveTo",323,70,323,26],["lineTo",325,-51],["quadraticCurveTo",325,-72,313,-72],["quadraticCurveTo",304,-72,288.5,-47.0],["quadraticCurveTo",273,-22,273,5],["quadraticCurveTo",273,229,325,298],["quadraticCurveTo",339,317,339.0,321.5],["quadraticCurveTo",339,326,336.5,326.0],["quadraticCurveTo",334,326,248.5,271.0],["quadraticCurveTo",163,216,132,192],["quadraticCurveTo",121,184,112,184],["quadraticCurveTo",93,184,76.0,204.5],["quadraticCurveTo",59,225,59,238],["quadraticCurveTo",59,253,73,253],["lineTo",86,252],["quadraticCurveTo",108,252,124,264],["quadraticCurveTo",166,296,282,352],["quadraticCurveTo",266,353,243.0,366.0],["quadraticCurveTo",220,379,220.0,388.5],["quadraticCurveTo",220,398,232,404],["quadraticCurveTo",286,430,307,450],["quadraticCurveTo",258,474,235.0,492.5],["quadraticCurveTo",212,511,212.0,518.0],["quadraticCurveTo",212,525,233,528],["quadraticCurveTo",271,532,294.5,544.5],["quadraticCurveTo",318,557,358,574],["quadraticCurveTo",361,608,365,642],["quadraticCurveTo",365,653,361.5,656.5],["quadraticCurveTo",358,660,346.0,660.0],["quadraticCurveTo",334,660,334,674],["quadraticCurveTo",334,698,359.0,698.0],["quadraticCurveTo",384,698,407.5,686.0],["quadraticCurveTo",431,674,437.5,661.0],["quadraticCurveTo",444,648,444.0,632.0],["quadraticCurveTo",444,616,442,606],["quadraticCurveTo",458,610,472.0,610.0],["quadraticCurveTo",486,610,493.0,593.5],["quadraticCurveTo",500,577,500,566],["quadraticCurveTo",500,547,485,544],["quadraticCurveTo",447,535,432,521],["quadraticCurveTo",426,503,428,486],["quadraticCurveTo",463,468,463.0,454.0],["quadraticCurveTo",463,440,453,423],["quadraticCurveTo",469,430,474.0,430.0],["quadraticCurveTo",479,430,483,428],["quadraticCurveTo",507,413,521,411],["quadraticCurveTo",529,423,538,445],["quadraticCurveTo",537,467,537.0,480.0],["quadraticCurveTo",537,493,540.0,499.0],["quadraticCurveTo",543,505,551,508],["quadraticCurveTo",576,518,605.0,562.0],["quadraticCurveTo",634,606,634,623],["quadraticCurveTo",634,636,616,632],["quadraticCurveTo",606,630,598.5,630.0],["quadraticCurveTo",591,630,591.0,639.5],["quadraticCurveTo",591,649,594.5,652.5],["quadraticCurveTo",598,656,606,656],["lineTo",622,655],["quadraticCurveTo",638,655,644.0,660.5],["quadraticCurveTo",650,666,657.0,666.0],["quadraticCurveTo",664,666,691.5,651.5],["quadraticCurveTo",719,637,719,623],["quadraticCurveTo",719,616,714,609],["quadraticCurveTo",689,576,685,559],["quadraticCurveTo",766,515,766,499],["quadraticCurveTo",766,493,758,482],["quadraticCurveTo",725,434,724,418],["moveTo",712,216],["quadraticCurveTo",731,215,744.5,238.0],["quadraticCurveTo",758,261,775.5,296.0],["quadraticCurveTo",793,331,793.0,352.0],["quadraticCurveTo",793,373,789.0,378.0],["quadraticCurveTo",785,383,765.0,383.0],["quadraticCurveTo",745,383,696,361],["quadraticCurveTo",699,343,699,331],["quadraticCurveTo",714,331,726.5,320.0],["quadraticCurveTo",739,309,739,297],["quadraticCurveTo",739,272,725.5,262.5],["quadraticCurveTo",712,253,711.5,243.5],["quadraticCurveTo",711,234,712,216],["moveTo",495,359],["quadraticCurveTo",475,357,437.5,343.0],["quadraticCurveTo",400,329,375.5,314.0],["quadraticCurveTo",351,299,344.5,281.0],["quadraticCurveTo",338,263,336,229],["quadraticCurveTo",370,291,383.5,306.5],["quadraticCurveTo",397,322,411,322],["quadraticCurveTo",447,322,460,281],["quadraticCurveTo",472,309,495,359],["moveTo",431,209],["quadraticCurveTo",429,252,426.0,263.0],["quadraticCurveTo",423,274,415.0,274.0],["quadraticCurveTo",407,274,390.5,243.0],["quadraticCurveTo",374,212,371,196],["quadraticCurveTo",396,198,409,168],["quadraticCurveTo",424,187,431,209]],"湖":[["moveTo",498,503],["quadraticCurveTo",504,504,510,504],["quadraticCurveTo",533,504,556.0,479.5],["quadraticCurveTo",579,455,579.0,443.5],["quadraticCurveTo",579,432,554.0,424.0],["quadraticCurveTo",529,416,481,409],["quadraticCurveTo",475,397,470.0,372.5],["quadraticCurveTo",465,348,466,338],["quadraticCurveTo",474,340,483,340],["quadraticCurveTo",508,340,526.0,326.0],["quadraticCurveTo",544,312,544,292],["quadraticCurveTo",544,283,539.5,272.5],["quadraticCurveTo",535,262,535,247],["lineTo",540,206],["quadraticCurveTo",540,194,532.0,185.0],["quadraticCurveTo",524,176,493.5,152.5],["quadraticCurveTo",463,129,448.0,122.0],["quadraticCurveTo",433,115,420.0,115.0],["quadraticCurveTo",407,115,394,116],["quadraticCurveTo",403,96,403.0,92.0],["quadraticCurveTo",403,88,401,88],["quadraticCurveTo",394,88,366.0,115.5],["quadraticCurveTo",338,143,318.0,197.0],["quadraticCurveTo",298,251,298,262],["quadraticCurveTo",298,267,302.5,267.0],["quadraticCurveTo",307,267,329,251],["quadraticCurveTo",354,267,368.5,284.0],["quadraticCurveTo",383,301,394,308],["quadraticCurveTo",399,321,402.0,343.5],["quadraticCurveTo",405,366,403,376],["quadraticCurveTo",371,343,344,343],["quadraticCurveTo",324,343,278,378],["quadraticCurveTo",263,324,253.5,243.0],["quadraticCurveTo",244,162,243.0,111.5],["quadraticCurveTo",242,61,242.0,33.5],["quadraticCurveTo",242,6,226.5,6.0],["quadraticCurveTo",211,6,190.5,36.5],["quadraticCurveTo",170,67,158.0,133.5],["quadraticCurveTo",146,200,146.0,260.5],["quadraticCurveTo",146,321,150.5,388.5],["quadraticCurveTo",155,456,162.0,473.0],["quadraticCurveTo",169,490,188,501],["quadraticCurveTo",253,539,253,558],["quadraticCurveTo",253,568,227,608],["lineTo",206,642],["quadraticCurveTo",198,653,198.0,659.0],["quadraticCurveTo",198,665,207.5,665.0],["quadraticCurveTo",217,665,239.5,657.0],["quadraticCurveTo",262,649,283.5,630.5],["quadraticCurveTo",305,612,310.5,599.5],["quadraticCurveTo",316,587,331.0,574.0],["quadraticCurveTo",346,561,346.0,547.5],["quadraticCurveTo",346,534,343.0,519.0],["quadraticCurveTo",340,504,311.5,494.0],["quadraticCurveTo",283,484,271.0,484.0],["quadraticCurveTo",259,484,242.5,494.0],["quadraticCurveTo",226,504,213,504],["quadraticCurveTo",183,493,183,476],["quadraticCurveTo",183,472,185,467],["quadraticCurveTo",220,373,220,353],["quadraticCurveTo",220,343,211.0,325.5],["quadraticCurveTo",202,308,191.5,265.5],["quadraticCurveTo",181,223,181.0,198.0],["quadraticCurveTo",181,173,184.5,147.5],["quadraticCurveTo",188,122,193.0,122.0],["quadraticCurveTo",198,122,202,141],["quadraticCurveTo",226,252,265,379],["quadraticCurveTo",258,385,258,390],["quadraticCurveTo",258,416,407,473],["quadraticCurveTo",414,548,414.0,574.0],["quadraticCurveTo",414,600,405,607],["quadraticCurveTo",382,625,382,634],["quadraticCurveTo",382,662,420.5,662.0],["quadraticCurveTo",459,662,481.5,635.5],["quadraticCurveTo",504,609,504,586],["quadraticCurveTo",504,578,500.0,571.0],["quadraticCurveTo",496,564,496.0,543.5],["quadraticCurveTo",496,523,498,503],["moveTo",461,261],["quadraticCurveTo",425,233,405.5,233.0],["quadraticCurveTo",386,233,370.0,237.5],["quadraticCurveTo",354,242,348.5,242.0],["quadraticCurveTo",343,242,338,239],["quadraticCurveTo",369,206,382,149],["quadraticCurveTo",391,171,395.0,175.5],["quadraticCurveTo",399,180,409.5,180.0],["quadraticCurveTo",420,180,442.5,210.0],["quadraticCurveTo",465,240,461,261],["moveTo",629,580],["quadraticCurveTo",653,617,684.5,640.5],["quadraticCurveTo",716,664,742,664],["quadraticCurveTo",784,664,811.5,640.0],["quadraticCurveTo",839,616,839,582],["quadraticCurveTo",839,569,834.0,555.5],["quadraticCurveTo",829,542,823.5,446.0],["quadraticCurveTo",818,350,818.0,271.5],["quadraticCurveTo",818,193,824,175],["quadraticCurveTo",837,134,837,59],["quadraticCurveTo",837,20,831.5,-24.5],["quadraticCurveTo",826,-69,815,-69],["quadraticCurveTo",800,-69,736.0,20.5],["quadraticCurveTo",672,110,629,204],["quadraticCurveTo",618,114,590.0,50.5],["quadraticCurveTo",562,-13,545,-13],["quadraticCurveTo",539,-13,522.5,-3.5],["quadraticCurveTo",506,6,506.0,10.5],["quadraticCurveTo",506,15,519.5,23.5],["quadraticCurveTo",533,32,542.5,45.5],["quadraticCurveTo",552,59,566.5,141.5],["quadraticCurveTo",581,224,595.0,362.5],["quadraticCurveTo",609,501,609,537],["quadraticCurveTo",609,558,598,558],["quadraticCurveTo",596,558,593.0,553.0],["quadraticCurveTo",590,548,587,548],["quadraticCurveTo",582,548,582,567],["quadraticCurveTo",582,591,602,591],["quadraticCurveTo",615,591,629,580],["moveTo",757,247],["quadraticCurveTo",755,288,755,350],["lineTo",758,568],["quadraticCurveTo",758,596,749,596],["quadraticCurveTo",746,596,741,593],["quadraticCurveTo",722,584,658,584],["quadraticCurveTo",639,584,639,574],["quadraticCurveTo",639,569,645,562],["quadraticCurveTo",664,540,664.0,525.5],["quadraticCurveTo",664,511,658.0,504.0],["quadraticCurveTo",652,497,649.0,479.0],["quadraticCurveTo",646,461,647,443],["quadraticCurveTo",666,453,689.0,453.0],["quadraticCurveTo",712,453,729.5,435.5],["quadraticCurveTo",747,418,747.0,399.0],["quadraticCurveTo",747,380,741,366],["quadraticCurveTo",719,318,719,299],["quadraticCurveTo",735,291,741.5,271.5],["quadraticCurveTo",748,252,757,247],["moveTo",759,211],["quadraticCurveTo",745,211,735.0,201.0],["quadraticCurveTo",725,191,712.0,191.0],["quadraticCurveTo",699,191,684.5,197.5],["quadraticCurveTo",670,204,670.0,210.0],["quadraticCurveTo",670,216,688,231],["quadraticCurveTo",671,249,671.0,275.5],["quadraticCurveTo",671,302,678.5,323.5],["quadraticCurveTo",686,345,686.0,354.5],["quadraticCurveTo",686,364,678.0,364.0],["quadraticCurveTo",670,364,646,347],["quadraticCurveTo",644,299,635,233],["quadraticCurveTo",677,153,715.0,119.0],["quadraticCurveTo",753,85,763,85],["quadraticCurveTo",770,85,770.0,105.5],["quadraticCurveTo",770,126,759,211]]};
+{
+const begin=scene.children.length,oldSeed=seed;seed=70417;
+const block=(q,u,w,d,ang=0)=>{let [x,z]=court(q,u);stop(x,z,w,d,B+ang)};
+const mat=(map,options={})=>paint(0xffffff,{map,...options});
+const slab=(x,y,z,w,h,d,c,m=plain,ang=0)=>box(x,y,z,w,h,d,c,ang,0,0,m);
+const surface=(q,u,w,d,y,m,c=0xffffff)=>slab(q,y-.035,u,w,.07,d,c,m);
+const planeG=new T.PlaneGeometry(1,1);
+function decal(x,y,z,w,h,m,a=0,c=0xffffff){instance(planeG,x,y,z,w,h,1,c,a,-PI/2,0,m)}
+function procedural(size,fn){return texture(size,size,fn)}
+function contrastNoise(c,w,h,strength){
+ const data=c.getImageData(0,0,w,h),v=data.data;
+ for(let i=0;i<v.length;i+=4){let n=(rand()+rand()-1)*strength;v[i]+=n;v[i+1]+=n;v[i+2]+=n}
+ c.putImageData(data,0,0)
 }
-plaza(56,0,36,46,.034);plaza(49.42,0,7.06,35.91,.724);plaza(41.7,0,6.21,33.98,1.264);
-for(let k=-3;k<=3;k++)rotBox(64,.044,k*6,17.6,.016,.24,0x888680);
-for(let s of [-1,1]){
- let [x,z]=world(49.6,s*18.6);stop(x,z,7.2,1.3,A);rotBox(49.6,.57,s*18.6,7.2,1.2,1.3,0x696967)
- for(let k=0;k<96;k++)rotBox(R(46.3,52.9),1.28,s*18.6+R(-.46,.46),.31,R(.18,.51),.26,pick([0xe63f26,0x9e3027,0xf87940,0x637938]))
+function stoneField(c,w,h,base,amount){
+ c.fillStyle=base;c.fillRect(0,0,w,h);
+ for(let k=0;k<3300;k++){
+  let x=rand()*w,y=rand()*h,r=R(1,w*.056);c.fillStyle=rand()<.5?'#35261b0a':'#fffde50d';
+  c.beginPath();c.ellipse(x,y,r,r*.52,R(-.7,.7),0,TAU);c.fill()
+ }
+ contrastNoise(c,w,h,amount)
 }
-walkway([[88,-62],[101,-61],[109,-53],[123,-52],[132,-54]],9,false,4,.03);
-walkway([[99,-71],[99,-60],[105,-53],[122,-42]],5,false,4,.031);
-const tileWall=texture(512,256,(c,w,h)=>{c.fillStyle='#454544';c.fillRect(0,0,w,h);
-for(let x=0;x<w;x+=32)for(let y=-16;y<h;y+=20){let g=c.createLinearGradient(x,y,x+32,y);g.addColorStop(0,'#313331');g.addColorStop(.54,pick(['#747772','#88827c','#686c69']));g.addColorStop(1,'#373b3a');c.fillStyle=g;c.beginPath();c.arc(x+16,y+16,16,PI,TAU);c.lineTo(x+32,y+38);c.lineTo(x,y+38);c.fill();c.strokeStyle='#242625';c.stroke()}grain(c,w,h,10000)});
-tileWall.repeat.set(3,1);
-mesh(cube,paint(0xffffff,{map:tileWall}),99,1.58,-73.3).scale.set(12,3.16,.6);
-box(99,3.19,-73.3,12.4,.17,.88,0x555650);words('中山图书馆',9.9,1.6,99,1.81,-72.971);
-box(99,.2,-72.38,12.8,.4,2.6,0x414c49);box(99,.41,-72.32,12.43,.035,2.04,0x609598);stop(99,-73.04,12.8,4.15);
-for(let i=0;i<76;i++){
- let x=R(93,105),y=R(3.8,6),z=R(-75,-73.9);
- instance(rod,x,y/2,z,.052,y,.052,0x608441);for(let j=0;j<4;j++)instance(stone,x+R(-.3,.3),y-R(0,2),z,.3,1.2,.43,pick([0x629243,0x98ac48,0x447734]),0,0,R(-1.2,1.2))}
+const granite=mat(procedural(256,(c,w,h)=>stoneField(c,w,h,'#e5e1dc',36)));
+const brick=mat(procedural(768,(c,w,h)=>{
+ c.fillStyle='#373a3b';c.fillRect(0,0,w,h);
+ for(let i=0;i<57;i++)for(let j=-1;j<22;j++){
+ let x=i*w/57,z=(j+(i%2)*.5)*h/21,l=w/57-1.67,d=h/21-1.8,b=Math.floor(R(84,125));
+ c.fillStyle='rgb('+b+','+(b+2)+','+(b+4)+')';c.fillRect(x,z,l,d);
+ c.fillStyle='#fff7e74f';c.fillRect(x,z,l,1);c.fillRect(x,z,1,d);
+ c.fillStyle='#261f1c46';c.fillRect(x,z+d-1,l,1)
+ }
+ contrastNoise(c,w,h,44)
+}));
+const tiles=mat(procedural(512,(c,w,h)=>{stoneField(c,w,h,'#d6cfc2',22);c.strokeStyle='#867f78';c.lineWidth=1.8;
+ for(let i=0;i<6;i++)for(let j=-1;j<3;j++)c.strokeRect((j+(i%2)*.5)*w/3,i*h/6,w/3,h/6)}));
+const rockMat=mat(procedural(512,(c,w,h)=>{stoneField(c,w,h,'#998d7e',64);
+ for(let k=0;k<65;k++){let x=rand()*w;c.beginPath();c.moveTo(x,0);
+ for(let j=0;j<70;j++){x+=R(-9,12);c.lineTo(x,j*8)}c.strokeStyle=pick(['#342b2260','#211f1c22','#d1d1b34d']);c.lineWidth=R(.55,3);c.stroke()}
+}));
+const ao=flat(0x191c12,{map:procedural(128,(c,w,h)=>{let g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#ffffffcc');g.addColorStop(.52,'#ffffff6c');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,w,h)}),transparent:true,opacity:.64,depthWrite:false});
+function shade(x,y,z,w,d){decal(x,y+.017,z,w,d,ao)}
+const contact=flat(0x291f14,{map:texture(16,128,(c,w,h)=>{let g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#ffffffbd');g.addColorStop(.27,'#ffffff52');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,w,h)}),transparent:true,depthWrite:false});
+function footing(x,u,w,y,length){decal(x,y+.021,u+length/2,w,length,contact)}
+function solidWord(text,x,y,z,h,depth,ink,vertical=false){
+ [...text].forEach((char,i)=>{
+ let p=new T.ShapePath();for(let [op,...a] of glyphData[char])p[op](...a);
+ let g=new T.ExtrudeGeometry(p.toShapes(false),{depth:1,bevelEnabled:false,curveSegments:4});
+ g.computeBoundingBox();let sz=g.boundingBox.getSize(new V());g.center();g.scale(h/max(sz.x,sz.y),h/max(sz.x,sz.y),depth);
+ let off=(i-(text.length-1)/2)*h*(vertical?1.3:1.71);
+ if(!vertical){let shadow=mesh(g,paint(0x30241d),x+off+.043,y-.046,z+.008,false);shadow.scale.z=.22}
+ mesh(g,ink,x+(vertical?0:off),y-(vertical?off:0),z+depth*.48)
+ })
+}
+// Plaza, drainage and the road to the lake.
+const deck=D.paving;
+for(let j=0;j<5;j++)for(let i=0;i<20;i++)surface(-48.5+i*5,56.3+j*5,5,5,D.road,tiles,0xe6e5df);
+for(let i=0;i<12;i++)surface(31+i%4*5,44+Math.floor(i/4)*5,5,5,D.road,tiles,0xaaa9a1);
+for(let i=0;i<10;i++)for(let j=0;j<3;j++){
+ let w=(D.deckEnd+28)/10,d=(D.curb-D.foot)/3,q=-28+(i+.5)*w,u=D.foot+(j+.5)*d;
+ surface(q,u,w,d,deck-.012,granite,0xeae9e7);
+ surface(q,u,w-.53,d-.47,deck,brick,pick([0xfffdf8,0xecebe8,0xf9f9f5,0xf3efe9]));
+ for(let t=1;t<4;t++)box(q-w*.5+t*w/4,deck-.009,u+d*.5,.016,.006,.454,0x898a88)
+}
+for(let j=0;j<57;j++){
+ let x=-27.5+j;
+ slab(x,.076,D.curb,.993,.164,.24,0x575458,granite);
+ box(x,D.road+.004,D.curb+.246,1,.02,.254,0x1e2528);
+ for(let k=0;k<9;k++)box(x-.445+k/9,D.road+.018,D.curb+.246,.059,.02,.238,0x686964)
+}
+for(let s of [-28,29])box(s,.085,63.8,.095,.15,14,0x534e49);
+footing(D.signQ,D.signU+3.24,D.signW+.8,deck,.75);footing(2.1,D.foot,6.58,deck,.78);footing(-15.3,D.foot,4.4,deck,.65);
+// The foundation retains the existing gabled library footprint.
+slab(-.2,topY/2,-7,32,topY,90,0xa59987,granite);
+slab(-11,topY/2,-68,36,topY,38,0x999080,granite);
+for(let [q0,q1] of [D.main,D.right]){
+ const mid=(q0+q1)/2,w=q1-q0;
+ for(let r=0;r<D.runs;r++){
+  let start=D.foot-r*period;
+  for(let s=0;s<D.perRun;s++){
+   let u=start-s*D.tread,y=deck+(r*D.perRun+s+1)*D.riser;
+   slab(mid,y/2,u-D.tread/2,w,y,D.tread,0x807f7d,granite);
+   let n=Math.ceil(w/.99),unit=w/n,off=(s%2)*.5;
+   for(let k=0;k<n+off;k++){
+    let a=max(k-off,0)*unit,b=min(n,k+1-off)*unit,x=q0+(a+b)/2;
+    slab(x,y-.016,u-D.tread/2,b-a-.016,.042,D.tread+.029,pick([0xc5c3bd,0xb4b4b1,0xbababa,0xa9aaac,0xccc9c4]),granite);
+    slab(x,y-.079,u+.002,b-a-.019,.087,.01,pick([0x939290,0x999997,0xa3a2a0]),granite);
+    if(rand()<.49)box(x,y+.006,u-.045,(b-a)*R(.22,.75),.006,.023,0x8d8a84)
+   }
+   box(mid,y-.141,u+.001,w,.029,.011,0x555556)
+  }
+  if(r<D.runs-1)slab(mid,(deck+(r+1)*D.perRun*D.riser)/2,start-runLen-D.landing/2,w,deck+(r+1)*D.perRun*D.riser,D.landing,0xb4b2af,granite)
+ }
+ shade(mid,deck,D.foot+.04,w*1.5,1.07);footing(mid,D.foot,w,deck,.58)
+}
+slab(0,topY/2,(38+topU)/2,27,topY,topU-38,0xb2aba4,granite);
+for(let k=-6;k<=6;k++)box(k*2,topY,(38+topU)/2,.016,.008,topU-38,0x696d6b);
+for(let i=0;i<D.sideCount;i++){
+ let h=deck+(i+1)*D.sideRiser,z=D.foot-(i+.5)*D.sideTread;
+ slab(D.sideQ,h/2,z,D.sideWidth,h,D.sideTread,0x777b7e,granite);
+ slab(D.sideQ,h-.028,z+.009,D.sideWidth,.057,D.sideTread+.023,0xb5b6bb,granite)
+}
+const laneGeo=new T.BufferGeometry(),xyz=[],uvs=[],ix=[];
+for(let i=0;i<=112;i++){
+ let a=lanePts[i],dir=laneCurve.getTangentAt(i/112),y=laneLevel(i);
+ for(let s of [-1,1]){
+  let q=a.x+s*dir.z*2.25,u=a.z-s*dir.x*2.25;
+  xyz.push(q,y,u,q,-.064,u);uvs.push((s+1)*.5,i/17,(s+1)*.5,i/17+.09);
+  if(i%3===2)slab(q,y,u,.13,.104,.89,0x777673,granite,atan2(dir.x,dir.z))
+ }
+ if(i){let j=i*4;for(let [a,b] of [[0,2],[0,1],[2,3]])ix.push(j+a-4,j+b-4,j+a,j+a,j+b-4,j+b)}
+}
+laneGeo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));laneGeo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));laneGeo.setIndex(ix);laneGeo.computeVertexNormals();
+let lanePave=tiles.clone();lanePave.side=T.DoubleSide;
+let laneMesh=mesh(laneGeo,lanePave,0,0,0,false);laneMesh.receiveShadow=true;
 
+
+// End elevation, louvres follow each roof pitch. Preserve the original body and staggered ridge heights.
+const mill=0x3b3e3c,stucco=0xead9bc;
+const glazing=mat(procedural(128,(c,w,h)=>{
+ let g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#687782');g.addColorStop(.55,'#d2e4ef');g.addColorStop(1,'#81959c');c.fillStyle=g;c.fillRect(0,0,w,h);
+ c.fillStyle='#20292277';c.beginPath();c.moveTo(0,h);for(let i=0;i<=w;i++)c.lineTo(i,94+8*sin(i/9)+R(-6,6));c.lineTo(w,h);c.fill()
+}));
+glazing.emissive=window.glass.emissive;
+function gable(z,span,y,peak,base,front){
+ const bottom=base+topY;
+ let count=Math.round(span*2/.567);
+ for(let k=0;k<count;k++){
+  let w=span*2/count,q=-span+(k+.5)*w,ceiling=topY+y+(span-abs(q))*peak-.1;
+  slab(q,(bottom+ceiling)/2,z+.63,w+.005,ceiling-bottom,.14,0x48515b,glazing);
+  slab(q-w/2,(bottom+ceiling)/2,z+.87,k%7===0?.34:.168,ceiling-bottom,.56,stucco,granite);
+  if(k%7!==0)box(q-.09,(bottom+ceiling)/2,z+.76,.051,ceiling-bottom,.16,0x675548)
+ }
+ slab(0,bottom,z+.66,span*2+.54,.61,1.02,stucco,granite);
+ for(let s of [-1,1]){
+ let pitch=Math.atan(peak);
+ box(s*span/2,topY+y+span*peak/2-.23,z+.73,span*1.059,.5,1.12,stucco,0,0,-s*pitch);
+ box(s*span/2,topY+y+span*peak/2+.13,z+.99,span*1.11,.31,1.72,0x414748,0,0,-s*pitch)
+ }
+ let h=front?3.64:3.48,cols=front?14:16;
+ for(let i=0;i<cols;i++){
+  let w=2*span/cols,q=-span+(i+.5)*w;
+  slab(q,bottom-.26-h/2,z+.58,w-.06,h,.19,pick([0x829097,0x667783,0x728288]),glazing);
+  box(q-w/2,bottom-.25-h/2,z+.72,.12,h,.26,mill);
+  box(q,bottom-1.37,z+.72,w,.114,.22,mill);
+  if(i%2===0)slab(q-w/2,bottom-.32-h/2,z+.83,.36,h,.49,stucco,granite);
+  if(front){
+   box(q,topY+1.64,z+.77,.066,3.26,.19,mill);
+   if(abs(q)<4.4){for(let s of [-1,1])box(q+s*.15,topY+1.27,z+.92,.038,.76,.066,0xd9b280);
+   box(q,topY+1.78,z+.897,w,.042,.028,0xeee5c9)}
+   else slab(q,topY+.53,z+.8,w,1.06,.44,0xd7c7ad,granite)
+  }
+ }
+ if(front)slab(0,topY+3.41,z+.87,2*span,.22,.53,0x634e39,granite)
+}
+gable(38,15,7.82,.126,3.95,true);gable(26,17.92,19.43,.184,15.66,false);
+block(0,38,31,1.94);
+// The low inscription wall and shallow fountain
+const SQ=D.signQ,SU=D.signU,SW=D.signW,SH=D.signH;
+const darkRock=mat(procedural(512,(c,w,h)=>{
+ stoneField(c,w,h,'#635247',66);
+ for(let i=0;i<600;i++){
+  let x=rand()*w,y=rand()*h;
+  c.beginPath();c.moveTo(x,y);for(let k=0;k<18;k++){x+=R(-4,5);y+=R(-1,5);c.lineTo(x,y)}
+  c.strokeStyle=pick(['#3a27204a','#1a150e45','#d7ba9848','#cb9e702a']);c.lineWidth=R(.4,3);c.stroke()
+ }
+}));
+slab(SQ,deck+SH/2,SU,SW,SH,D.signDepth,0x625245,granite);
+for(let i=0;i<10;i++)for(let j=0;j<2;j++)slab(SQ+SW*((i+.5)/10-.5),deck+SH*(j+.5)/2,SU+D.signDepth/2,SW/10-.012,SH/2-.016,.074,pick([0xfdfcf9,0xe2e1dc,0xf6f4ef,0xe6e3de]),darkRock);
+slab(SQ,deck+SH+.072,SU,SW+.35,.156,D.signDepth+.39,0x443e37,granite);
+slab(SQ,deck+.26,SU+.27,SW+.22,.52,.58,0x403f38,granite);
+solidWord('中山图书馆',SQ,deck+SH*.59,SU+D.signDepth/2+.035,1.055,D.letterDepth,new T.MeshStandardMaterial({color:0xe5cfac,metalness:.19,roughness:.49}));
+for(let s of [-1,1]){
+ let shape=new T.Shape();shape.moveTo(0,0);shape.lineTo(s*4.02,0);shape.lineTo(s*4.02,2.41);shape.lineTo(0,5.78);shape.closePath();
+ mesh(new T.ExtrudeGeometry(shape,{depth:1.7,bevelEnabled:false}),paint(0xe7d8bd),SQ+s*2.14,.01,SU-2.08);
+ box(SQ+s*4.17,4.16,SU-1.26,5.48,.14,1.84,0xcac4b8,0,0,-s*.697)
+}
+block(SQ,SU+.48,SW+.65,5.18);
+slab(SQ,deck+.14,SU+1.42,SW+.44,.32,2.14,0x43423e,granite);
+const poolMat=new T.MeshPhongMaterial({color:0x527470,shininess:53,specular:0xcdeddc});
+surface(SQ,SU+1.34,SW+.06,1.64,deck+.325,poolMat);
+for(let k=-3;k<=3;k++){
+ let x=SQ+k*1.53;instance(rod,x,.536,SU+1.36,.1,.105,.1,0xa18b5d);
+ for(let i=0;i<3;i++){let ring=mesh(new T.RingGeometry(.107+i*.117,.123+i*.117,26),flat(0xbbd9d1,{opacity:.61-i*.14,transparent:true}),x,deck+.34,SU+1.36,false);ring.rotation.x=-PI/2;ring.scale.y=.84}
+}
+slab(SQ,deck+.23,SU+2.42,SW+.45,.46,.19,0x474640,granite);
+shade(SQ,deck,SU+3.1,16,1.6);
+// Parking bays and simplified parked vehicles
+function parked(x,z,tint){
+ block(x,z,2.03,4.56);shade(x,D.road,z,3.6,6.4);
+ function body(y,w,d,dy,shift,c){
+  let g=new T.BoxGeometry(w,dy,d,10,6,18),pos=g.attributes.position;
+  for(let i=0;i<pos.count;i++){
+   let a=pos.getX(i),b=pos.getY(i)/dy+.5,v=pos.getZ(i),f=abs(v)/(d/2),t=y>1?b:0;
+   let edge=Math.pow(abs(a)/(w*.5),5);
+   pos.setXYZ(i,a*(1-.159*t-.096*f**5-.042*b**6),pos.getY(i)-.09*f**3*b-.084*edge*b,v*(1-.46*t-.062*edge))
+  }g.computeVertexNormals();mesh(g,paint(c),x,y,z+shift)
+ }
+ body(.59,1.97,4.55,.76,0,tint);body(1.15,1.79,3.45,.69,-.18,0x31424a);body(1.488,1.53,2.24,.128,-.18,tint);
+ const wheelG=new T.CylinderGeometry(.5,.5,1,24);
+ for(let s of [-1,1]){
+  for(let d of [-1,1])beam(new V(x+s*.87,.88,z-.18+d*1.59),new V(x+s*.689,1.48,z-.18+d*.91),.084,tint,rod);
+  box(x+s*.826,1.132,z-.03,.08,.633,.115,0x252d31,0,0,s*.19);
+  box(x+s*1.028,1,z+.89,.26,.145,.21,tint);
+  box(x+s*.984,.36,z,.06,.13,2.43,0x303135);
+  for(let t of [-1,1])box(x+s*.988,.739,z+t*.584,.052,.055,.22,0x78776e);
+  box(x+s*.603,.687,z+2.188,.481,.101,.12,0xcbd2ce);
+  box(x+s*.65,.429,z+2.23,.281,.081,.15,0x343639)
+ }
+ box(x,.51,z+2.34,.49,.148,.03,0x466789);
+ for(let s of [-1,1]){
+  box(x+s*.66,.722,z+2.29,.49,.14,.045,0xdee3da);
+  for(let t of [-1,1]){
+   instance(wheelG,x+s*.94,.353,z+t*1.42,.712,.235,.712,0x222327,0,0,PI/2);
+   instance(wheelG,x+s*1.07,.353,z+t*1.42,.422,.018,.422,0xb3b6b7,0,0,PI/2)
+  }
+ }
+ box(x,.506,z+2.29,.89,.261,.06,0x303637)
+}
+parked(31,52,0xe8e6de);parked(34.6,52.4,0x41484c);parked(41.8,52,0xe9e7dc);
+for(let i=0;i<6;i++)box(29.25+i*3.55,.043,52,.11,.018,6,0xeee7d7);
+// Sorting bins with timber cladding and recessed openings
+for(let k=0;k<2;k++){
+ let q=-16.63+1.3*k,u=57.26;
+ block(q,u,1.2,.57);shade(q,deck,u,1.95,1.21);footing(q,u+.25,1.22,deck,.38);
+ box(q,.73,u,1.19,1.14,.548,0x464944);
+ for(let s of [-1,1]){
+  let x=q+s*.285;
+  box(x,1.112,u+.27,.46,.247,.056,0x161d1e);
+  for(let j=0;j<6;j++)box(x+(j-2.5)*.078,.597,u+.298,.069,.623,.063,pick([0x896447,0xa1744e,0x865735]));
+  box(x,.756,u+.34,.23,.188,.034,s===1?0x426c7e:0x586643);
+  box(x,.76,u+.36,.113,.092,.01,0xe4e7dc);
+  box(x+s*.268,.74,u+.306,.046,1.06,.084,0xadaea6)
+ }
+ box(q,1.32,u,1.236,.07,.656,0xbdbab1);box(q,.201,u,1.22,.082,.63,0x3b4245)
+}
+// Irregular stone with a shallow flat-cut face and red inscription
+{
+ let geom=new T.DodecahedronGeometry(1,3),p=geom.attributes.position;
+ for(let i=0;i<p.count;i++){
+  let a=p.getX(i),b=p.getY(i),d=p.getZ(i),n=1+.087*sin(5*a+3*b)+.054*cos(5*d-4*b)+.027*sin(a*13+b*14+d*7);
+  p.setXYZ(i,1.49*a*n-.18*b,(b*n)*2.29,min(.63,d*n*1.13))
+ }
+ geom.computeVertexNormals();
+ let m=mesh(geom,rockMat,-24.9,1.74,56.32);
+ for(let j=0;j<9;j++){let x=-25.99+j*.29;instance(stone,x,.38,57.22,.71,.61,.44,0x788278,j,.33,.5,rockMat)}
+ block(-24.9,56.32,3.4,2.7);
+ solidWord('静湖',-24.73,2.27,56.948,.52,.021,paint(0xb42418),true);
+ shade(-24.9,deck,57.06,5.2,2.62)
+}
+
+
+// Layered leaf clusters. Draw individual leaves into reusable cutout textures,
+// with separate, instanced branch geometry and a lighter distant canopy.
+const compact=matchMedia("(pointer:coarse)").matches;
+const pocketGeo=new T.PlaneGeometry(1,1,compact?2:4,compact?2:4);
+let att=pocketGeo.attributes.position;for(let i=0;i<att.count;i++)att.setZ(i,.25-.62*(att.getX(i)**2+att.getY(i)**2));pocketGeo.computeVertexNormals();
+const liteGeo=new T.PlaneGeometry(1,1);
+function leafMap(kind){
+ let bamboo=kind===1,small=kind===2;
+ let tex=procedural(384,(c,w,h)=>{
+  const oval=(a,b,l,t,r,col)=>{c.fillStyle=col;c.beginPath();c.ellipse(a,b,l,t,r,0,TAU);c.fill()};
+  const mono=v=>'rgb('+v+','+v+','+v+')';
+  if(!bamboo)for(let j=0;j<110;j++){
+   let r=R(.04,.84),a=rand()*TAU;
+   oval(192+cos(a)*120*r,192+sin(a)*117*r,R(19,46),R(13,42),a,mono(Math.floor(R(59,111))))
+  }
+  for(let j=0;j<(bamboo?73:153);j++){
+   let r=Math.sqrt(rand()),a=j*2.4,x=192+cos(a)*r*149,y=192+sin(a)*r*142,t=R(0,1)*.95+(.5-y/h)*.48;
+   if(bamboo){c.strokeStyle='#666';c.lineWidth=1.7;c.beginPath();c.moveTo(192,318);c.lineTo(x,y);c.stroke()}
+   for(let i=0;i<(bamboo?9:27);i++){
+    let a1=R(0,TAU),r1=R(0,bamboo?28:39),dx=cos(a1)*r1,dy=sin(a1)*r1;
+    let v=Math.round(clamp(98+112*t+R(-59,77)-dy*1.23,36,255));
+    oval(x+dx,y+dy,bamboo?R(9,26):R(3.9,10.1),bamboo?R(1,2.9):R(2.3,5.85),bamboo?R(-.6,.6)+.59*Math.sign(dx):a1,mono(v))
+   }
+  }
+ });tex.anisotropy=2;return mat(tex,{side:T.DoubleSide,alphaTest:.38,alphaToCoverage:true})
+}
+const leafM=leafMap(0),bambooM=leafMap(1),lowM=leafMap(2);
+const bark=mat(procedural(128,(c,w,h)=>{stoneField(c,w,h,'#918276',68);for(let i=0;i<180;i++){c.fillStyle=pick(['#b8aa8a66','#47382860','#322e2233']);c.fillRect(rand()*w,rand()*h,R(1,4),R(4,69))}}));
+const trunkG=new T.CylinderGeometry(.355,.56,1,8);
+function stem(a,b,d,col=0x938575){
+ let v=b.clone().sub(a),len=v.length(),r=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),v.normalize()),'YXZ');
+ instance(trunkG,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2,d,len+.027,d,col,r.y,r.x,r.z,bark)
+}
+let detailMeshes=[],coarseMeshes=[];
+function capture(arr){let i=scene.children.length;flush();arr.push(...scene.children.slice(i))}
+flush();
+const olive=[0x91ae48,0x668640,0x799845,0x8c9e45,0x77914a],ever=[0x416536,0x618041,0x3f693d,0x749444],golden=[0xf6c739,0xffdf49,0xdda52a,0xb5ad2c];
+const crowns=[];
+function arbor(q,u,y,h,palette=olive,wide=.255){
+ let root=new V(q,y-.1,u),spine=root.clone().add(new V(R(-.063,.063)*h,h*.26,R(-.047,.047)*h));
+ stem(root,spine,h*.034);shade(q,y,u,3.52,2.1);
+ let tilt=R(-.07,.07),twist=R(-.061,.061);
+ for(let i=0;i<6;i++){
+  let a=i*2.4+q*.65,span=i===5?.037:h*R(.31,.62)*wide;
+  let joint=spine.clone().add(new V(cos(a)*span*.64,h*R(.137,.26),sin(a)*span*.69));
+  stem(spine,joint,h*R(.012,.021));
+  for(let k=0;k<3;k++){
+   let angle=a+R(-.83,.83),r=span*R(.76,1.7),x=q+cos(angle)*r+h*tilt,z=u+sin(angle)*r+h*twist;
+   let Y=y+h*(i===5?R(.79,.97):R(.57,.85)),tip=new V(x,Y,z),bend=joint.clone().lerp(tip,.57).add(new V(R(-.25,.21),0,R(-.32,.33)));
+   stem(joint,bend,h*.009);stem(bend,tip,h*.005);
+   crowns.push([x,Y,z,h*R(.206,.368),pick(palette),angle])
+  }
+ }
+}
+function hedge(q,u,y,w,d,height=.68){
+ slab(q,y+height*.41,u,w-.09,height*.8,d-.06,0x334c1d,granite);
+ for(let i=0;i<Math.ceil(w/.52);i++){
+  let x=q-w*.5+(i+.5)*.52;
+  for(let j=0;j<Math.ceil(d/.57);j++){
+   let z=u-d*.5+(j+.5)*.56;
+   instance(liteGeo,x,y+height-.006,z,1.07,.66,.9,pick(olive),R(-1.4,1.4),-1.16,R(-.23,.23),lowM)
+  }
+  instance(liteGeo,x,y+height*.565,u+d*.5+.06,.99,height*1.4,1,pick(ever),R(-.42,.42),-.17,0,lowM)
+ }
+ for(let s of [-1,1])for(let j=0;j<d;j+=.48)instance(liteGeo,q+s*w*.5,y+height*.5,u-d/2+j,.88,height*1.46,1,pick(ever),s*1.57,-.2,0,lowM)
+}
+function fringe(q,u,y,r=1){
+ for(let j=0;j<9;j++){
+  let f=j*2.4,t=R(.38,.9)*r;
+  instance(liteGeo,q+sin(f)*r*.26,y+t*.41,u+cos(f)*r*.27,t*.87,t,1,pick(olive),f,-R(.13,.81),R(-.27,.27),bambooM)
+ }
+}
+for(let j=0;j<D.runs;j++){
+ let front=D.foot-j*period,h=deck+D.perRun*D.riser*(j+1)-.52,length=j===D.runs-1?runLen:period;
+ for(let [q,w] of [[2.1,6.6],[-15.28,4.52],[14.01,1.42]]){
+  let z=front-length*.5;
+  slab(q,h*.5,z,w,h,length,0x9a9284,granite);slab(q,h,z,w+.03,.126,length,0xc1b39f,granite);
+  hedge(q,z,h+.045,w-.19,length-.23,j===0?.88:.68);
+  for(let s of [-1,1]){
+   let x=q+s*(w/2-.02);
+   for(let k=0;k<4;k++)slab(x,h*.52,z+(k-1.5)*length/4,.058,h*.96,length/4-.017,0x79756d,granite)
+  }
+  if(q>0&&q<4)arbor(q+sin(j*4)*.84,z,h+.13,[13.8,8.7,12.8,10.2][j],j===1?ever:olive,j===0?.295:.21);
+  if(q>12&&j>0)arbor(q+.23,z,h,12.1+cos(j),j===1?golden:ever);
+ }
+}
+for(let i=0;i<158;i++){
+ let u=R(39.6,56.35),x=R(-17.3,-13.56),y=stairY(u),h=R(3.2,8.6);
+ let a=R(-.135,.09);
+ instance(rod,x,y+h/2,u,.069,h,.068,pick([0x717639,0x60773d,0x7d8544]),0,0,a);
+ for(let k=0;k<5;k++){
+  let t=R(.24,1),q=x-h*t*sin(a);
+  instance(liteGeo,q,y+h*t,u,R(1.37,2.73),R(1.16,2.25),1,pick(olive),R(-1.5,1.5),R(-.44,.33),R(-.49,.5),bambooM)
+ }
+}
+for(let j=0;j<36;j++){let u=D.foot-j*.45;fringe(-13.15,u,stairY(u),1.18)}
+for(let [q,u,y,h,k] of [[-15,46,4,15,1],[-19,42,0,19,1],[-25,42,0,17,0],[-30,41,0,13,1],[-31,54,0,11,1],[-38,52,0,14,0],[-36,36,0,9,0],[-40,49,0,12,0],[-27,52,0,12,1],[-33,39,0,14,0],[20,46.3,0,13.6,2],[25,46,0,17,1],[30,44,0,14,0],[36,42,0,12,0],[41,42,0,17,1],[26,49,0,11,0],[22,50,0,12,0],[18,48.5,0,13,2],[-29,63,0,10,0],[45,48,0,9,0]])arbor(q,u,y,h,[olive,ever,golden][k]);
+for(let k=0;k<14;k++){
+ let x=R(18.6,27.5),z=R(46,52);fringe(x,z,.16,R(2,4))
+}
+for(let i=0;i<29;i++){
+ let q=R(-28,-22.93),u=R(53.3,57.8);
+ fringe(q,u,deck,R(.83,1.9))
+}
+for(let i=14;i<94;i+=2){
+ let a=lanePts[i],dir=laneCurve.getTangentAt(i/112);
+ for(let s of [-1,1]){
+  let x=a.x+s*dir.z*2.7,z=a.z-s*dir.x*2.7;
+  fringe(x,z,.04,R(1.44,2.58));
+  if(i%10===0)fringe(x+s*dir.z,z-s*dir.x,.02,3.78)
+ }
+}
+hedge(SQ,SU+2.92,deck,SW+.81,.76,.34);
+for(let i=0;i<8;i++)arbor(17.2+i*1.07,49.65+sin(i),0,6.5+sin(i*3.4),i%3?ever:olive,.33);
+for(let j=0;j<13;j++)arbor(25+j*2.9,39+sin(j)*2,0,R(10,19),j%4?olive:ever,.29);
+for(let j=0;j<8;j++)arbor(48+sin(j),43+j*2.9,0,R(8,17),j%3?ever:olive,.27);
+for(let j=0;j<38;j++)fringe(28.4+j*.54,46.8,.045,R(1.32,2.7));
+for(let i=0;i<18;i++)fringe(-13.12,56.6-i*.91,stairY(56.6-i*.91),1.69);
+for(let j=0;j<4;j++){let u=D.foot-j*period,h=deck+D.perRun*D.riser*(j+1)-.52;
+ hedge(2.1,u-.16,h-.51,6.58,.51,.88);
+ if(j===0)for(let i=0;i<16;i++)fringe(-1+i*.41,u+.13,deck,.62)}
+for(let i=0;i<40;i++)fringe(-28-i*.4,53.41+sin(i*.31),0,1.55);
+hedge(-25.38,53.28,.13,4.71,1.23,.76);
+hedge(-15.26,56.5,deck,4.34,.81,.82);
+block(-25.3,56.3,4.87,2.93);
+for(let [q,u,y] of [[-17.45,55,.37],[-26.34,45.58,.01],[13.99,55.26,deck],[-36.5,48.6,.07]]){
+ block(q,u,.16,.16);instance(rod,q,1.93+y,u,.127,3.89,.127,0x303b39);
+ box(q,3.93+y,u,.155,.143,.96,0x374342);box(q,4.03+y,u+.41,.41,.54,.41,0xfff4d2,0,0,0,lampMat);
+ for(let a of [-.21,.21])for(let b of [-.21,.21])box(q+a,4.02+y,u+.41+b,.035,.56,.035,0x3f4743);
+ for(let t of [3.74,4.32])box(q,t+y,u+.41,.528,.082,.528,0x334341);
+ instance(new T.ConeGeometry(.48,.25,4),q,4.473+y,u+.41,1,1,1,0x394544,PI/4)
+}
+flush();
+for(let [x,y,z,d,c,a] of crowns){
+ if(z<53&&z>47&&x>14&&x<28)z=min(z,52.04-d*.48);
+ for(let k=0;k<5;k++){
+  let t=a+k*2.4;
+  instance(liteGeo,x+cos(t)*d*.46,y+sin(t)*d*.406,z+sin(t*2)*d*.348,d*.59,d*.48,1,c,t,R(-.98,.77),t,leafM)
+ }
+ for(let j=0;j<3;j++)instance(pocketGeo,x+cos(a+j)*d*.13,y+sin(a+j)*d*.15,z+sin(a+j)*d*.12,d*1.27,d,1.3,c,a+j*1.11,R(-.7,.5),R(-.78,.78),leafM)
+}
+capture(detailMeshes);
+for(let [x,y,z,d,c,a] of crowns)for(let j=0;j<2;j++)instance(liteGeo,x,y,z,d*1.48,d*1.29,1,c,a+j*1.57,-.38,j*.44,leafM);
+capture(coarseMeshes);
+foliageLOD.push([detailMeshes,coarseMeshes]);
+for(let child of scene.children.slice(begin))libDetail.add(child);
+seed=oldSeed;
+}
+function updateCanopy(){
+ const near=cam.position.distanceToSquared(libDetail.localToWorld(new V(0,4,54)))<(matchMedia('(pointer:coarse)').matches?61:104)**2;
+ for(let [fine,simple] of foliageLOD){for(let m of fine)m.visible=near;for(let m of simple)m.visible=!near}
+}
 
 
 // Atmosphere and rippled planar reflection
@@ -352,6 +768,7 @@ const tuft=texture(256,512,(c,w,h)=>{
  }});
 const willowMat=paint(0xffffff,{map:tuft,alphaTest:.36,side:T.DoubleSide}),plane=new T.PlaneGeometry();
 function tree(x,z,h,kind=0,collide=true){
+ let [u,v]=local(x,z);if(u>30&&u<81&&v>-49&&v<46)return;
  if(collide)stop(x,z,h*.052,h*.052);
  let leaves=kind===1?autumn:kind===2?greens:pick([greens,greens,dark]),base=new V(x,h*.34,z);
  instance(rod,x,h*.21,z,h*.052,h*.45,h*.052,wood);
@@ -400,7 +817,7 @@ for(let i=0;i<12;i++){
  let x=-3+i*6.5;if(x>3&&x<65)continue;tree(x,29,R(6,9),1);
  for(let j=0;j<7;j++)bush(x+R(-3,3),R(28,32),1)
 }
-for(let s of [-1,1])for(let j=0;j<9;j++){let [x,z]=world(41+j*4,24*s);if(!nearWay(x,z,2.3))tree(x,z,R(6,9),j%3===1?1:0)}
+
 for(let [x,z,a,b] of [[48,-36,6,8],[4,-18,3,5],[30,-92,4,1.6],[34,-80,3,1.4]]){
  instance(crown,x,-1.34,z,a*2.1,3.5,b*2.1,0x64853d);
  for(let j=0;j<41;j++){let u=j*2.4,r=R(.22,1);bush(x+cos(u)*a*r,z+sin(u)*b*r,R(.8,2.36))}
@@ -420,7 +837,7 @@ for(let j=0;j<=23;j++){
 stop(32,10.55,63,.5);
 
 
-const lampMat=paint(0xffefcc,{emissive:0x997434});
+
 function lamp(x,z){
  stop(x,z,.22,.22);
  instance(rod,x,1.9,z,.122,3.8,.122,0x2f4141);
@@ -432,7 +849,7 @@ function lamp(x,z){
  instance(newCone,x,4.54,z,.45,.24,.45,0x283c3e,PI/4)
 }
 const newCone=new T.ConeGeometry(.72,1,4);
-for(let [x,z] of [[4,22],[36,22],[65,22],[87,-27],[87,-42],[67,-76],[81,-75],[116,-48],[140,-50],[22,-126],[8,-73],[-36,-25],[-22,20],[48,-74],[4,-57]])lamp(x,z);
+for(let [x,z] of [[4,22],[36,22],[65,22],[87,-27],[67,-76],[81,-75],[22,-126],[8,-73],[-36,-25],[-22,20],[48,-74],[4,-57]])lamp(x,z);
 for(let [x,z,ang] of [[8,20,PI],[38,20,PI],[57,20,PI],[86.8,-31,-PI/2],[-1,-46,.35],[11,-83,1.27],[76,-85,1.3]]){
  stop(x,z,2.5,.69,ang);
  const b=(u,y,v,w,h,d,col)=>box(x+u*cos(ang)+v*sin(ang),y,z-u*sin(ang)+v*cos(ang),w,h,d,col,ang);
@@ -450,7 +867,7 @@ for(let k=0;k<60;k++){
 }
 for(let i=0;i<290;i++){
  let x=R(-98,192),z=R(-216,92),[u,v]=local(x,z);if(x>-29&&x<192&&z>12)continue;
- if((x>65&&x<163&&z<-58)||(z>6&&x>-32&&x<76)||lakeSurface(x,z)||nearWay(x,z,6)||z<-105&&x<57&&x>16||abs(v)<27&&u>30&&u<75)continue;
+ if((u>30&&u<81&&v>-49&&v<46)||(x>65&&x<163&&z<-58)||(z>6&&x>-32&&x<76)||lakeSurface(x,z)||nearWay(x,z,6)||z<-105&&x<57&&x>16||abs(v)<27&&u>30&&u<75)continue;
  let h=R(4,10);instance(rod,x,h*.25,z,.33,h*.55,.33,wood);
  for(let j=0;j<5;j++)instance(bud,x+h*.21*sin(j*2.4),h*R(.54,.8),z+h*.21*cos(j*2.4),h*.54,h*.62,h*.55,pick(greens),j);
  if(nearWay(x,z,8.5))stop(x,z,.35,.35)
@@ -460,7 +877,7 @@ for(let i=0;i<65;i++){
 }
 for(let i=0;i<1900;i++){let [x,z]=onTour(rand());x+=R(-2.4,2.4);z+=R(-2.4,2.4);if(!lakeSurface(x,z)&&x<94)instance(bud,x,.05,z,.053,.015,R(.06,.17),pick([0xe9b14b,0xc49743,0xb37a37,0xbfbb50]),i)}
 for(let i=0;i<220;i++){
- let [x,z]=onTour(rand());x+=R(-6,6);z+=R(-6,6);if(lakeSurface(x,z)||nearWay(x,z,3.2)||x>89||z>7)continue;
+ let [x,z]=onTour(rand());x+=R(-6,6);z+=R(-6,6);if(lakeSurface(x,z)||nearWay(x,z,3.2)||x>80||z>7)continue;
  for(let j=0;j<11;j++){
  let xx=x+R(-.62,.62),zz=z+R(-.48,.48),h=R(.17,.55);instance(twig,xx,h/2,zz,.025,h,.025,0x83a341,j,.33);
  if(j%3===0)instance(bud,xx,h,zz,.12,.073,.11,pick([0xfff1ba,0xffca54,0xfff7fa,0xffb79d]))
@@ -661,7 +1078,7 @@ function sway(t){
  birds.forEach((g,i)=>{let a=t*.095+i*.053;
  g.position.set(-12+52*sin(a),24+sin(a*4+i)*2+i*.65,-57+49*cos(a)+6*cos(i*1.8));
  g.rotation.y=a;g.children[0].rotation.z=1.26+.39*sin(6*t+i);g.children[1].rotation.z=-g.children[0].rotation.z});
- for(let j=0;j<drops.length/3;j++){let u=(t*1.36+j*.618)%1;drops[j*3]=93.85+Math.floor(j/54)*1.7+u*.24*sin(j*15);drops[j*3+1]=.42+u*(1-u)*(2.4+.38*cos(j));drops[j*3+2]=-72.31+u*.22*cos(j*9)}
+ for(let j=0;j<drops.length/3;j++){let u=(t*1.31+j*.618)%1,[x,z]=court(D.signQ+(Math.floor(j/54)-3)*1.53+u*.2*sin(j*15),D.signU+1.36+u*.24*cos(j*9));drops[j*3]=x;drops[j*3+1]=D.paving+.349+u*(1-u)*(2.52+.39*cos(j));drops[j*3+2]=z}
  dropGeo.attributes.position.needsUpdate=true;
  for(let i=0;i<leafSet.count;i++){
  let [x,z]=onTour(i*.618034);obj.position.set(x+1.7*cos(i+t*.56),8-((i*.92+t*.61)%8),z+sin(i+t));obj.scale.set(.6,.18,1.3).multiplyScalar(Math.min(1,obj.position.distanceTo(cam.position)/2.6));obj.rotation.set(t+i,i,t*.72+i);obj.updateMatrix();leafSet.setMatrixAt(i,obj.matrix)
@@ -670,7 +1087,7 @@ function sway(t){
 
 
 const coarse=matchMedia('(pointer:coarse)').matches;
-const destinations=[['静湖南岸',31,15,-.56,.066],['图书馆正门',...world(63,0),.246,.21],['静湖石板路',28,-66.6,3.10,.018],['九区桥',34,-105+1.8*sin(6*.57),3.16,.008],['题字水景',98,-64,-.09,.025],['银杏湖畔',59,-75.7,-.95,.158],['第一教学楼',39,33,PI-.066,.206],['第二教学楼',130,20,PI+.15,.272]];
+const destinations=[['静湖南岸',31,15,-.56,.066],['图书馆正门',...court(-6.9,73.3),B,.132],['静湖石板路',28,-66.6,3.10,.018],['九区桥',34,-105+1.8*sin(6*.57),3.16,.008],['题字水景',...court(18,65),B-.24,.052],['银杏湖畔',59,-75.7,-.95,.158],['第一教学楼',39,33,PI-.066,.206],['第二教学楼',130,20,PI+.15,.272]];
 function standHeight(x,z){if(z>=42&&x>=10&&x<=56)return clamp((z-42)*.36,0,1.08)+clamp((z-52)*.38,0,3.04);if(z>=44&&abs(x-134)<=7.5)return clamp((z-44)*.36,0,.72);if(x>16&&x<52&&abs(z+105)<4)return .18;return rise(x,z)}
 
 const visited=new Set(),keys=new Set(),player={x:0,z:0,yaw:0,pitch:0};
@@ -690,20 +1107,21 @@ function place(i){
  let [,x,z,yaw,pitch]=destinations[i];Object.assign(p,{x,z,yaw,pitch});sx=sz=0;bob=0;dirty=true;area()
 }
 function area(){
- let label=p.z>22||p.z>10&&p.x>89?(p.x<64?'第一教学楼前':p.x>109?'第二教学楼前':'教学区林荫道'):p.x>91&&p.z<-40?'图书馆前广场':p.z<-81?'林间水道':p.x>66?'静湖东岸':p.x<2?'静湖西岸':p.z>2?'静湖南岸':'静湖北岸';
+ let [fu,fv]=local(p.x,p.z);let label=fu<79&&fu>35&&fv>14&&fv<38?'静湖入口':fu<57&&fu>38&&abs(fv)<14?'图书馆台阶':fu>=56.8&&fu<79&&fv>-29&&fv<=14?'图书馆前广场':p.z>22||p.z>10&&p.x>89?(p.x<64?'第一教学楼前':p.x>109?'第二教学楼前':'教学区林荫道'):p.x>91&&p.z<-40?'图书馆前广场':p.z<-81?'林间水道':p.x>66?'静湖东岸':p.x<2?'静湖西岸':p.z>2?'静湖南岸':'静湖北岸';
  destinations.forEach(([name,x,z],i)=>{if(hypot(x-p.x,z-p.z)<6){
  label=name;if(!visited.has(i)){visited.add(i);if(visited.size>1)pop(visited.size===destinations.length?'八处风景都已到访 · 继续自由漫步':'到访了「'+name+'」');$('total').textContent=visited.size+' / 8'}
  }});$('loc').textContent=label
 }
-const hall=new URLSearchParams(location.search).get('hall');place(hall==='1'?6:hall==='2'?7:0);
+const params=new URLSearchParams(location.search),hall=params.get('hall'),view=params.get('view');place(view==='library'||view==='entry'||view==='square'?1:view==='wall'?4:hall==='1'?6:hall==='2'?7:0);
+if(view==='entry'||view==='square'){let entry=view==='entry',[x,z]=court(entry?-15.4:-6.9,entry?74.8:74.9);Object.assign(p,{x,z,yaw:B+(entry?.234:-.56),pitch:entry?.04:.068});area()}
 function allowed(x,z){
  if(z>=42&&z<47&&(abs(abs(x-33)-23)<.24)||z>=44&&z<47&&abs(abs(x-134)-7.5)<.24)return false;
  let [u,v]=local(x,z);
  let stoneBridge=x>=10&&x<=49&&abs(bridgeDist(x,z))<1.08,woodBridge=x>15&&x<55&&abs(z+105-1.8*sin((x-16)*.19))<.87;
  if(!stoneBridge&&!woodBridge){
  if(lakeSurface(x,z))return false;
- if(!(z>12&&z<46&&x>-5&&x<166)&&!(z>=46&&z<=79&&x>=10&&x<=56)&&!(z>=46&&z<49&&abs(x-134)<=7.5)&&distSq(trail,x,z)>60&&distSq(fork,x,z)>34&&!(u>38&&u<74&&abs(v)<23)&&!(x>8&&x<64&&z>10&&z<25)&&!(x>90&&x<109&&z<-53&&z>-78))return false;
- if(u>38&&u<54.81&&abs(v)>17.6&&abs(v)<18.45)return false;
+ if(!courtAccess(-v,u)&&!(z>12&&z<46&&x>-5&&x<166)&&!(z>=46&&z<=79&&x>=10&&x<=56)&&!(z>=46&&z<49&&abs(x-134)<=7.5)&&distSq(trail,x,z)>60&&distSq(fork,x,z)>34&&!(x>8&&x<64&&z>10&&z<25))return false;
+ if(u>=34&&u<D.foot&&-v>=-41&&-v<47&&!courtAccess(-v,u))return false;
  }
 
  for(let [X,Z,w,d,c,s]of obstacles){let u=x-X,v=z-Z;if(abs(u*c-v*s)<w&&abs(u*s+v*c)<d)return false}return true
@@ -733,6 +1151,12 @@ function move(dt){
  let weight=clamp((20-hypot(p.x-cx,p.z-cz))*.065,0,1);weight*=weight*(3-2*weight);
  if(weight){let diff=atan2(p.x-cx,p.z-gate)-target;diff=atan2(sin(diff),cos(diff));if(cx===134&&p.z<23&&diff>2.65)diff-=TAU;target+=diff*weight;lookUp+=angle*weight}
  }
+ let [fu,fv]=local(p.x,p.z);
+ if(fu>57&&fu<79&&fv<34&&fv>-27){
+   let aq=-fv,wt=clamp(1-abs(aq+7)/22,0,1)*clamp((fu-63)/6,0,1),focus=B+Math.atan2(aq+7,fu-40);
+   if(aq>7){wt=clamp((aq-7)/11,0,1)*clamp((fu-61)/4,0,1);focus=B+Math.atan2(aq-D.signQ,fu-D.signU)}
+   let diff=focus-target;target+=wt*atan2(sin(diff),cos(diff));lookUp+=wt*(aq>7?.06:.18)
+ }
  if(!drag&&elapsed>freeLook){
   p.yaw+=atan2(sin(target-p.yaw),cos(target-p.yaw))*(1-Math.exp(-dt*2.1));
   p.pitch+=(lookUp-p.pitch)*(1-Math.exp(-dt*2.2))
@@ -761,7 +1185,7 @@ function light(){
 }
 light();$('time').onclick=()=>{dusk=!dusk;light();pop(dusk?'暮色 · 灯火初上':'晴昼 · 湖光树影')};
 function render(){
- pose();U.clock.value=elapsed;sway(elapsed);
+ pose();updateCanopy();U.clock.value=elapsed;sway(elapsed);
  if(dirty||frame%6===0){reflection();dirty=false}
  renderer.render(scene,cam);frame++
 }
@@ -784,7 +1208,7 @@ function drawMap(){
  function line(pts,w,col){c.strokeStyle=col;c.lineWidth=w;c.beginPath();for(let v of pts)c.lineTo(v.x,v.z);c.stroke()}
  c.fillStyle='#68a6a9';c.beginPath();for(let [x,z] of shorePts)c.lineTo(x,z);c.fill();
  c.fillStyle='#6b935f';c.beginPath();c.ellipse(48,-36,6,8,0,0,TAU);c.fill();
- c.save();c.translate(LX,LZ);c.rotate(-A);c.fillStyle='#a5947c';c.fillRect(-52,-17,90,34);c.fillRect(-87,-28,38,35);c.fillStyle='#efe7d7';c.fillRect(38,-22,35,44);c.restore();
+ c.save();c.translate(LX,LZ);c.rotate(-A);c.fillStyle='#a5947c';c.fillRect(-52,-17,90,34);c.fillRect(-87,-28,38,35);c.fillStyle='#efe7d7';c.fillRect(38,-29,34,57);c.fillStyle='#8c8c82';for(let i=40;i<=56;i+=2){c.fillRect(i,-13,1,8);c.fillRect(i,1,1,12)}c.fillStyle='#67834d';c.fillRect(40,-5,16,6);c.fillStyle='#71523c';c.fillRect(54,-27,2,12);c.restore();
  c.fillStyle='#fff';c.textAlign='center';c.font='8px Microsoft YaHei';c.fillText('中山',113,-121);c.fillText('图书馆',115,-111);c.font='10px KaiTi';c.fillText('静 湖',21,-13);
  c.fillStyle='#f8f1de';c.fillRect(8,19,51,60);c.fillRect(119,17,32,42);
  c.fillStyle='#927e69';c.fillRect(5,77,57,21);c.fillRect(-6,62,12,34);c.fillRect(61,62,12,34);c.fillRect(128,49,42,20);c.fillRect(110,49,12,22);c.fillRect(116,61,28,11);
