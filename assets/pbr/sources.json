@@ -1,0 +1,187 @@
+{
+  "license": "CC0-1.0",
+  "publisher": "Poly Haven",
+  "terms": "https://polyhaven.com/license",
+  "scans": [
+    {
+      "id": "concrete_pavement",
+      "use": "浅灰主路、广场接驳及支路",
+      "source": "https://polyhaven.com/a/concrete_pavement",
+      "authors": [
+        "Charlotte Baglioni"
+      ],
+      "sourceWidthMm": 1800,
+      "repeatMetres": 2.52,
+      "files": [
+        {
+          "file": "concrete_pavement-base.webp",
+          "size": 1024,
+          "bytes": 258668,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_diff_1k.jpg",
+          "md5": "b7a0d071a3406d55a1c3e9a73a06df03",
+          "sha256": "ec03090d61fb2815b0c0c4c0e0b08b902152777a8b368685bfa1371ec0bb5cdd"
+        },
+        {
+          "file": "concrete_pavement-normal.webp",
+          "size": 1024,
+          "bytes": 300126,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_nor_gl_1k.jpg",
+          "md5": "025a1d4e910cf3e5b3d63ada43a791d8",
+          "sha256": "2723a7508fc98b04dd2c0ab4225feaa454c623d20b05c258dea58d619dcb2cf4"
+        },
+        {
+          "file": "concrete_pavement-arm.webp",
+          "size": 512,
+          "bytes": 25474,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_arm_1k.jpg",
+          "md5": "92d5d1f6449deacd7dbd13d1dff26741",
+          "sha256": "789744db5f388d62b042d46eea6ec745643d131d8641cd8d8860fd4a8522357d"
+        }
+      ]
+    },
+    {
+      "id": "pavement_04",
+      "use": "上下层平台深色小砖",
+      "source": "https://polyhaven.com/a/pavement_04",
+      "authors": [
+        "Jan Burghardt"
+      ],
+      "sourceWidthMm": 3100,
+      "repeatMetres": 2.2,
+      "files": [
+        {
+          "file": "pavement_04-base.webp",
+          "size": 1024,
+          "bytes": 250326,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/pavement_04/pavement_04_diff_1k.jpg",
+          "md5": "bdc052ff6026805d68a43cc8cd8fe3fc",
+          "sha256": "90ed10d78704ae682dd462c9306cb5a7a74df1213ada5fb1e9dcefc6160368f6"
+        },
+        {
+          "file": "pavement_04-normal.webp",
+          "size": 1024,
+          "bytes": 52064,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/pavement_04/pavement_04_nor_gl_1k.jpg",
+          "md5": "e297f279da3c7da0f9ffed27af2d20bc",
+          "sha256": "6f81d943bea4b7c3a4ebf41cda62664503284b334bdbba7337801c5e914f925a"
+        },
+        {
+          "file": "pavement_04-arm.webp",
+          "size": 512,
+          "bytes": 39468,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/pavement_04/pavement_04_arm_1k.jpg",
+          "md5": "e91b600a1ddc23f7c97c8de69352766b",
+          "sha256": "fd623e0a56258f3b4296c3ab174d94857ceddb0e96128fb4aaa65078eefe379d"
+        }
+      ]
+    },
+    {
+      "id": "rock_01",
+      "use": "天然石台阶、网格、路缘与挡墙",
+      "source": "https://polyhaven.com/a/rock_01",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceWidthMm": 1500,
+      "repeatMetres": 1.5,
+      "files": [
+        {
+          "file": "rock_01-base.webp",
+          "size": 1024,
+          "bytes": 343936,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_01/rock_01_diff_1k.jpg",
+          "md5": "5897cd4496982b03cad0c3e2358486c0",
+          "sha256": "7deb59706adcd27ddcc0a5401bb068b160bbfe613ae14332a67df7a5fcbf6593"
+        },
+        {
+          "file": "rock_01-normal.webp",
+          "size": 1024,
+          "bytes": 138720,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_01/rock_01_nor_gl_1k.jpg",
+          "md5": "d5a1d0797aaeb1ac3520504911058903",
+          "sha256": "92f01b18e985277524770fc9f727221c233a4f92cf61c291ce44714ebcb47a70"
+        },
+        {
+          "file": "rock_01-arm.webp",
+          "size": 512,
+          "bytes": 46836,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_01/rock_01_arm_1k.jpg",
+          "md5": "bcf75b16af394d77466ac8e4d695ad12",
+          "sha256": "92944ea7c326283484b72a71470a6cddba1fe751932245973e1b051d39bf413a"
+        }
+      ]
+    },
+    {
+      "id": "rock_surface",
+      "use": "标志墙棕灰石板",
+      "source": "https://polyhaven.com/a/rock_surface",
+      "authors": [
+        "Amal Kumar"
+      ],
+      "sourceWidthMm": 2000,
+      "repeatMetres": 2,
+      "files": [
+        {
+          "file": "rock_surface-base.webp",
+          "size": 1024,
+          "bytes": 264660,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_surface/rock_surface_diff_1k.jpg",
+          "md5": "a7285f02b40e8ed6f15f8e97e357031d",
+          "sha256": "276ae80fe6c3b3f55a20413f1222efeba62d1bb41ed86937bb352b0ed86a071e"
+        },
+        {
+          "file": "rock_surface-normal.webp",
+          "size": 1024,
+          "bytes": 269430,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_surface/rock_surface_nor_gl_1k.jpg",
+          "md5": "2243da682fc9181016d0b5bb0b684786",
+          "sha256": "09ce49d04c5358c49e1c40f43c18bb86028c264887539f40e606676e1df53046"
+        },
+        {
+          "file": "rock_surface-arm.webp",
+          "size": 512,
+          "bytes": 29746,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_surface/rock_surface_arm_1k.jpg",
+          "md5": "29bb063cbc55b7010aec2fbc42d3e074",
+          "sha256": "9d47f48442820050ae828611727c212af53056be0698d592e9c9176b2fd34817"
+        }
+      ]
+    },
+    {
+      "id": "white_plaster_02",
+      "use": "建筑墙面与立柱",
+      "source": "https://polyhaven.com/a/white_plaster_02",
+      "authors": [
+        "Rob Tuytel"
+      ],
+      "sourceWidthMm": 1000,
+      "repeatMetres": 1.25,
+      "files": [
+        {
+          "file": "white_plaster_02-base.webp",
+          "size": 1024,
+          "bytes": 105842,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_diff_1k.jpg",
+          "md5": "7b10c2686bcfd76d1f309a20fd06b57e",
+          "sha256": "35d1913e26245dbe9d147dc938688461bd1a7a6763e96ce0b72ff7c9236b96cd"
+        },
+        {
+          "file": "white_plaster_02-normal.webp",
+          "size": 1024,
+          "bytes": 92844,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_nor_gl_1k.jpg",
+          "md5": "55fc03203ebf1dc703a380fde93ff502",
+          "sha256": "2e42dd6970abb45b8a35597a8419395dd63748aadaf3f3f293f1fbbb36305be5"
+        },
+        {
+          "file": "white_plaster_02-arm.webp",
+          "size": 512,
+          "bytes": 40126,
+          "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_arm_1k.jpg",
+          "md5": "4a5a080e2421fac4fa602680bef4c8b1",
+          "sha256": "f3913eb8ab72301f4df17281186e1c50cadf036629aec2006397bf8ad142c150"
+        }
+      ]
+    }
+  ]
+}
