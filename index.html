@@ -90,16 +90,47 @@ const T=THREE, $=id=>document.getElementById(id), V=T.Vector3, PI=Math.PI, TAU=2
 let seed=809215;
 function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 const R=(a,b)=>a+(b-a)*rand(),pick=a=>a[Math.floor(rand()*a.length)];
-const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:true});
+// One world and simulation. Only renderer policy depends on device capabilities.
+const graphics=(()=>{
+ const fields={
+  scale:['分辨率比例',[.65,.75,.85,1,1.25,1.5],['65%','75%','85%','100%','125%','150%']],
+  shadow:['阴影分辨率',[0,1024,2048,3072,4096],['关闭','1024','2048','3072','4096']],
+  foliage:['枝叶密度',[.55,.78,1],['55%','78%','完整']],
+  lod:['细节距离',[60,80,104,150,210],null,' m'],
+  water:['静湖反射',[0,1,2,3],['关闭','节能','标准','精细']],
+  aa:['抗锯齿',[0,1],['关闭','MSAA']],
+  ao:['材质环境遮蔽',[0,1],['关闭','开启']],
+  far:['细节渲染距离',[140,220,350,530],null,' m'],
+  cap:['帧率上限',[0,30,60,72,90,120,144,165,240],['不限制','30','60','72','90','120','144','165','240']],
+  texture:['贴图上限',[512,1024],['512','原始 1K']],
+  dynamic:['动态分辨率目标',[0,30,60,90,120,144],['关闭','30 FPS','60 FPS','90 FPS','120 FPS','144 FPS']]
+ };
+ const keys=Object.keys(fields),presets={'流畅':[.75,1024,.55,60,1,0,0,140,144,1024,0],'均衡':[.85,2048,.78,80,2,1,1,220,120,1024,0],'高清':[1,2048,1,104,2,1,1,350,90,1024,0],'极致':[1,3072,1,104,3,1,1,530,60,1024,0]};
+ const mobile=matchMedia('(pointer:coarse)').matches&&(!matchMedia('(any-pointer:fine)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent));
+ const defaults=mobile?[.85,1024,.78,60,1,0,1,140,30,512,30]:[1,3072,1,104,3,1,1,530,0,1024,0];
+ const store='huaxi.gpu.v1.'+(mobile?'touch':'desktop');
+ let values;try{values=JSON.parse(localStorage.getItem(store))}catch{}
+ function profile(v){return Object.fromEntries(keys.map((k,i)=>[k,fields[k][1].includes(v?.[i])?v[i]:defaults[i]]))}
+ const active=profile(values),title=v=>Object.keys(presets).find(k=>presets[k].every((n,i)=>n===v[keys[i]]))||'自定义';
+ return {fields,keys,presets,store,mobile,active,defaults,profile,title}
+})();
+const quality=graphics.active;
+let dynamicFactor=1;
+function sampledImage(im){
+ if(im.width<=quality.texture)return im;
+ let c=document.createElement('canvas');c.width=c.height=quality.texture;let ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(im,0,0,c.width,c.height);return c
+}
+
+const renderer=new T.WebGLRenderer({antialias:!!quality.aa,powerPreference:'high-performance',preserveDrawingBuffer:true});
 document.body.prepend(renderer.domElement);
 const canvas=renderer.domElement,scene=new T.Scene(),cam=new T.PerspectiveCamera(57,1,.06,530);
 cam.rotation.order="YXZ";
 const hemi=new T.HemisphereLight(0xfffaff,0xb4b59a,1.7),sun=new T.DirectionalLight(0xffebc6,2.05);
 scene.add(sun,hemi,sun.target);sun.target.position.set(54,0,-65);sun.position.set(58,84,39);
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
+renderer.shadowMap.enabled=!!quality.shadow;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 sun.castShadow=true;
 Object.assign(sun.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:1,far:510});
-sun.shadow.mapSize.set(3072,3072);sun.shadow.bias=-.00018;sun.shadow.normalBias=.045;
+sun.shadow.mapSize.set(quality.shadow||1,quality.shadow||1);sun.shadow.bias=-.00018;sun.shadow.normalBias=.045;
 scene.fog=new T.FogExp2(0xe6f4ef,.0044);
 function mesh(g,m,x=0,y=0,z=0,shadow=true){
  let o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=shadow;scene.add(o);return o
@@ -123,7 +154,7 @@ const finish=(()=>{
   maps.set(key,t);
   pending.push(new Promise(resolve=>{
    const im=new Image();
-   im.onload=()=>{t.dispose();t.image=im;t.needsUpdate=true;resolve(true)};
+   im.onload=()=>{t.dispose();t.image=sampledImage(im);t.needsUpdate=true;resolve(true)};
    im.onerror=()=>{console.error('纹理加载失败',key);resolve(false)};
    im.src=key;
   }));
@@ -136,7 +167,7 @@ const finish=(()=>{
  function mineral(name,maps,metres,strength,ao,opts={}){
   const {base,normal,arm}=maps;
   const mat=new T.MeshStandardMaterial({name:'Huaxi/'+name,map:base,normalMap:normal,
-   normalScale:new T.Vector2(strength,strength),aoMap:arm,aoMapIntensity:ao,roughnessMap:arm,
+   normalScale:new T.Vector2(strength,strength),aoMap:arm,aoMapIntensity:quality.ao?ao:0,roughnessMap:arm,
    roughness:1,metalness:0,...opts});
   // Metre-based projection of each face, after scaling/placing an instance.
   // All four samplers share UV0, including AO. Do not reshape shared geometry.
@@ -225,8 +256,43 @@ function instance(geo,x,y,z,w,h,d,color,ry=0,rx=0,rz=0,mat=plain){
  if(!batches.has(k))batches.set(k,{geo,mat,items:[]});
  batches.get(k).items.push([obj.matrix.clone(),color])
 }
-function flush(){for(let {geo,mat,items} of batches.values()){
- let m=new T.InstancedMesh(geo,mat,items.length);items.forEach(([a,c],i)=>{m.setMatrixAt(i,a);m.setColorAt(i,tint.set(c))});m.castShadow=m.receiveShadow=mat!==unlit;scene.add(m)}batches.clear()}
+// Partition only large, dispersed batches. Keep compact architectural batches together.
+function flush(){
+ for(const {geo,mat,items} of batches.values()){
+  let cells=new Map();
+  for(const item of items){
+   let e=item[0].elements,key=items.length>2200?Math.floor((e[12]+24)/104)*64+Math.floor((e[14]+46)/104):0;
+   let list=cells.get(key);if(!list)cells.set(key,list=[]);list.push(item)
+  }
+  let tail=[];
+  for(const list of cells.values())if(list.length<135)tail.push(...list);else add(list);
+  if(tail.length)add(tail);
+  function add(list){
+   const m=new T.InstancedMesh(geo,mat,list.length);
+   list.forEach(([a,c],i)=>{m.setMatrixAt(i,a);m.setColorAt(i,tint.set(c))});
+   m.castShadow=m.receiveShadow=mat!==unlit;
+   m.computeBoundingSphere();m.matrixAutoUpdate=false;scene.add(m)
+  }
+ }
+ batches.clear()
+}
+// Sculta shell: original vertex positions & normals, grouped by surface within this building.
+function joinShell(parts){
+ for(const [mat,geos] of parts){
+  const pos=[],nor=[],indices=[];
+  for(const g of geos){
+   let offset=pos.length/3;
+   for(const n of g.attributes.position.array)pos.push(n);
+   for(const n of g.attributes.normal.array)nor.push(n);
+   for(const n of g.index.array)indices.push(n+offset);
+   g.dispose()
+  }
+  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.setIndex(indices);mesh(g,mat,0,0,-66)
+ }
+}
+
+
+
 const box=(...p)=>instance(cube,...p);
 function beam(a,b,r,color,g=rod){
  const dir=new V().subVectors(b,a),mid=new V().lerpVectors(a,b,.5),q=new T.Quaternion().setFromUnitVectors(new V(0,1,0),dir.clone().normalize()),e=new T.Euler().setFromQuaternion(q,'YXZ');
@@ -438,7 +504,7 @@ function words(str,w,h,x,y,z,color='#fffbdf',ang=0){
 function library(){
  const data=Uint8Array.from(atob('Z2xURgIAAACgLgAA5BkAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmlldyI6MCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjE2LCJtYXgiOlstMzQuMCwyNy4wNDAwMDA5MTU1MjczNDQsMTYuMF0sIm1pbiI6Wy01Mi4wLDI0LjAsLTE2LjBdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MSwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjE2LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjI0LCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MjQsIm1heCI6WzQ0Ljc1LDYuOTA5OTk5ODQ3NDEyMTA5LDE3LjBdLCJtaW4iOlszOC4yNSw2LjI4OTk5OTk2MTg1MzAyNywtMTcuMF0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3Ijo0LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MjQsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3Ijo1LCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6MzYsInR5cGUiOiJTQ0FMQVIifSx7ImJ1ZmZlclZpZXciOjYsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyNCwibWF4IjpbLTQ4LjE1MDAwMTUyNTg3ODkwNiwyMS42MTAwMDA2MTAzNTE1NjIsMjkuMjVdLCJtaW4iOlstODcuODQ5OTk4NDc0MTIxMSwyMC45ODk5OTk3NzExMTgxNjQsLTcuMjVdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6NywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjI0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6OCwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjM2LCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3Ijo5LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsIm1heCI6Wy0zMy4xNTAwMDE1MjU4Nzg5MDYsMjcuMzk5OTk5NjE4NTMwMjczLDE3LjVdLCJtaW4iOlstNTIuODQ5OTk4NDc0MTIxMDk0LDIzLjcxNTAwMDE1MjU4Nzg5LC0xNy41XSwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEwLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxMSwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjYwLCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjoxMiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJtYXgiOlstMTUuMTQ5OTk5NjE4NTMwMjczLDMxLjc4MDAwMDY4NjY0NTUwOCwxOS41XSwibWluIjpbLTM0Ljg0OTk5ODQ3NDEyMTA5NCwyNy43MTUwMDAxNTI1ODc4OSwtMTkuNV0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxMywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MTQsImNvbXBvbmVudFR5cGUiOjUxMjMsImNvdW50Ijo2MCwidHlwZSI6IlNDQUxBUiJ9LHsiYnVmZmVyVmlldyI6MTUsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjozMiwibWF4IjpbMi44NDk5OTk5MDQ2MzI1Njg0LDI3LjU5MDAwMDE1MjU4Nzg5LDE4LjVdLCJtaW4iOlstMTYuODUwMDAwMzgxNDY5NzI3LDIzLjcxNTAwMDE1MjU4Nzg5LC0xOC41XSwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjE2LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxNywiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjYwLCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjoxOCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJtYXgiOlszOC44NDk5OTg0NzQxMjEwOTQsMTUuMjEwMDAwMDM4MTQ2OTczLDE2LjVdLCJtaW4iOlsyNS4xNDk5OTk2MTg1MzAyNzMsMTEuNzE1MDAwMTUyNTg3ODksLTE2LjVdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MTksImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjozMiwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjIwLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NjAsInR5cGUiOiJTQ0FMQVIifV0sImFzc2V0Ijp7ImV4dHJhcyI6eyJzY3VsdGFfeXVwIjp0cnVlfSwiZ2VuZXJhdG9yIjoic2N1bHRhLWNvcmUgMC40IiwidmVyc2lvbiI6IjIuMCJ9LCJidWZmZXJWaWV3cyI6W3siYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoxOTIsImJ5dGVPZmZzZXQiOjAsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoxOTIsImJ5dGVPZmZzZXQiOjE5MiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ4LCJieXRlT2Zmc2V0IjozODQsInRhcmdldCI6MzQ5NjN9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjQzMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjI4OCwiYnl0ZU9mZnNldCI6NzIwLCJ0YXJnZXQiOjM0OTYyfSx7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6NzIsImJ5dGVPZmZzZXQiOjEwMDgsInRhcmdldCI6MzQ5NjN9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjEwODAsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjEzNjgsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjo3MiwiYnl0ZU9mZnNldCI6MTY1NiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MTcyOCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MjExMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6MjQ5NiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MjYxNiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MzAwMCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6MzM4NCwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MzUwNCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6Mzg4OCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6NDI3MiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6NDM5MiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6NDc3NiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6NTE2MCwidGFyZ2V0IjozNDk2M31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjo1MjgwfV0sIm1hdGVyaWFscyI6W3sibmFtZSI6InJnYl8wLjk1XzAuOTNfMC44NiIsInBick1ldGFsbGljUm91Z2huZXNzIjp7ImJhc2VDb2xvckZhY3RvciI6WzAuODkwMDA1NDY5MzIyMjA0NiwwLjg0ODA4ODM4MzY3NDYyMTYsMC43MTA1NjY2Mzk5MDAyMDc1LDEuMF0sIm1ldGFsbGljRmFjdG9yIjowLjAsInJvdWdobmVzc0ZhY3RvciI6MC41fX0seyJuYW1lIjoicmdiXzAuODhfMC44N18wLjgyIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC43NDg0MTQyMTg0MjU3NTA3LDAuNzI5MzQ3MTY5Mzk5MjYxNSwwLjYzODI4MzI1MjcxNjA2NDUsMS4wXSwibWV0YWxsaWNGYWN0b3IiOjAuMCwicm91Z2huZXNzRmFjdG9yIjowLjV9fSx7Im5hbWUiOiJyZ2JfMC4yM18wLjI5XzAuMzQiLCJwYnJNZXRhbGxpY1JvdWdobmVzcyI6eyJiYXNlQ29sb3JGYWN0b3IiOlswLjA0MzIzMzYzNjc2NjY3MjEzNCwwLjA2ODM4NDg1NTk4NTY0MTQ4LDAuMDk0NjI5NjM3ODk3MDE0NjIsMS4wXSwibWV0YWxsaWNGYWN0b3IiOjAuMCwicm91Z2huZXNzRmFjdG9yIjowLjV9fV0sIm1lc2hlcyI6W3sibmFtZSI6ImdhYmxlMCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjoxLCJQT1NJVElPTiI6MH0sImluZGljZXMiOjIsIm1hdGVyaWFsIjowLCJtb2RlIjo0fV19LHsibmFtZSI6InBvcnRpY28iLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6NCwiUE9TSVRJT04iOjN9LCJpbmRpY2VzIjo1LCJtYXRlcmlhbCI6MSwibW9kZSI6NH1dfSx7Im5hbWUiOiJyZWFyQ2FwIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JNQUwiOjcsIlBPU0lUSU9OIjo2fSwiaW5kaWNlcyI6OCwibWF0ZXJpYWwiOjIsIm1vZGUiOjR9XX0seyJuYW1lIjoicm9vZjAiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MTAsIlBPU0lUSU9OIjo5fSwiaW5kaWNlcyI6MTEsIm1hdGVyaWFsIjoyLCJtb2RlIjo0fV19LHsibmFtZSI6InJvb2YxIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JNQUwiOjEzLCJQT1NJVElPTiI6MTJ9LCJpbmRpY2VzIjoxNCwibWF0ZXJpYWwiOjIsIm1vZGUiOjR9XX0seyJuYW1lIjoicm9vZjIiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MTYsIlBPU0lUSU9OIjoxNX0sImluZGljZXMiOjE3LCJtYXRlcmlhbCI6MiwibW9kZSI6NH1dfSx7Im5hbWUiOiJyb29mNCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjoxOSwiUE9TSVRJT04iOjE4fSwiaW5kaWNlcyI6MjAsIm1hdGVyaWFsIjoyLCJtb2RlIjo0fV19XSwibm9kZXMiOlt7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTAifSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTEiLCJzY2FsZSI6WzEuMCwxLjEyNSwxLjEyNV0sInRyYW5zbGF0aW9uIjpbMTguMCwxLjAsLTEuNzc2MzU2ODM5NDAwMjUwNWUtMTRdfSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTIiLCJzY2FsZSI6WzEuMCwxLjA2MjUsMS4wNjI1XSwidHJhbnNsYXRpb24iOlszNi4wLC0xLjUsLTMuNTUyNzEzNjc4ODAwNTAxZS0xNV19LHsibWVzaCI6MCwibmFtZSI6ImdhYmxlMyIsInNjYWxlIjpbMS4zMzMzMzMzNzMwNjk3NjMyLDEuMTI1LDEuMTI1XSwidHJhbnNsYXRpb24iOls3MS4zMzMzMzU4NzY0NjQ4NCwtNy4wLC0zLjU1MjcxMzY3ODgwMDUwMWUtMTVdfSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTQiLCJzY2FsZSI6WzAuNjY2NjY2Njg2NTM0ODgxNiwwLjkzNzUsMC45Mzc1XSwidHJhbnNsYXRpb24iOls2MC42NjY2Njc5MzgyMzI0MiwtMTAuNSwtMC4wXX0seyJtZXNoIjoxLCJuYW1lIjoicG9ydGljbyJ9LHsibWVzaCI6MSwibmFtZSI6InJlYXIiLCJzY2FsZSI6WzUuODQ2MTUzNzM2MTE0NTAyLDMzLjg3MDk2Nzg2NDk5MDIzNCwxLjAyOTQxMTc5Mjc1NTEyN10sInRyYW5zbGF0aW9uIjpbLTMxMC42MTUzODY5NjI4OTA2LC0yMTMuMDQ4Mzg1NjIwMTE3MiwxMS4wXX0seyJtZXNoIjoyLCJuYW1lIjoicmVhckNhcCJ9LHsibWVzaCI6MywibmFtZSI6InJvb2YwIn0seyJtZXNoIjo0LCJuYW1lIjoicm9vZjEifSx7Im1lc2giOjUsIm5hbWUiOiJyb29mMiJ9LHsibWVzaCI6NCwibmFtZSI6InJvb2YzIiwic2NhbGUiOlsxLjMwNDU2ODUyOTEyOTAyODMsMS4wLDEuMF0sInRyYW5zbGF0aW9uIjpbNDYuNjE0MjEyMDM2MTMyODEsLTguMCwyLjQ4Njg5OTU3NTE2MDM1MDdlLTE0XX0seyJtZXNoIjo2LCJuYW1lIjoicm9vZjQifSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMCIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsMzguNzA5Njc4NjQ5OTAyMzQ0LDAuOTQxMTc2NDc0MDk0MzkwOV0sInRyYW5zbGF0aW9uIjpbLTE1Ny45MjMwODA0NDQzMzU5NCwtMjQzLjQ4Mzg3MTQ1OTk2MDk0LDEuNzc2MzU2ODM5NDAwMjUwNWUtMTVdfSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMSIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsNDUuMTYxMjg5MjE1MDg3ODksMS4wNTg4MjM1ODU1MTAyNTRdLCJ0cmFuc2xhdGlvbiI6Wy0xMzkuOTIzMDgwNDQ0MzM1OTQsLTI4NC4wNjQ1MTQxNjAxNTYyNSwzLjU1MjcxMzY3ODgwMDUwMWUtMTVdfSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMiIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsMzguNzA5Njc4NjQ5OTAyMzQ0LDEuMF0sInRyYW5zbGF0aW9uIjpbLTEyMS45MjMwODA0NDQzMzU5NCwtMjQzLjQ4Mzg3MTQ1OTk2MDk0LDMuNTUyNzEzNjc4ODAwNTAxZS0xNV19LHsibWVzaCI6MSwibmFtZSI6IndpbmczIiwic2NhbGUiOlszLjY5MjMwNzcxMDY0NzU4MywzMi4yNTgwNjQyNzAwMTk1Mywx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'),s=>s.charCodeAt(0)).buffer,sz=new DataView(data).getUint32(12,true),glb=JSON.parse(new TextDecoder().decode(new Uint8Array(data,20,sz)));
  function attr(n){let a=glb.accessors[n],v=glb.bufferViews[a.bufferView],dim=a.type=='VEC3'?3:1,arr=a.componentType==5126?Float32Array:Uint16Array;return new T.BufferAttribute(new arr(data,28+sz+(v.byteOffset||0)+(a.byteOffset||0),dim*a.count).slice(),dim)}
- for(let node of glb.nodes){if(node.name==="portico")continue;let p=glb.meshes[node.mesh].primitives[0],g=new T.BufferGeometry();g.setAttribute('position',attr(p.attributes.POSITION));g.setAttribute('normal',attr(p.attributes.NORMAL));g.setIndex(attr(p.indices));if(node.scale)g.scale(...node.scale);if(node.translation)g.translate(...node.translation);if(/^(gable|roof|wing)4$/.test(node.name))g.scale(1,.67,1);mesh(g,node.name.startsWith('roof')?paint(0x3c4140):finish.shell,0,0,-66)}
+ const parts=new Map(),roofMat=paint(0x3c4140);for(let node of glb.nodes){if(node.name==="portico")continue;let p=glb.meshes[node.mesh].primitives[0],g=new T.BufferGeometry();g.setAttribute('position',attr(p.attributes.POSITION));g.setAttribute('normal',attr(p.attributes.NORMAL));g.setIndex(attr(p.indices));if(node.scale)g.scale(...node.scale);if(node.translation)g.translate(...node.translation);if(/^(gable|roof|wing)4$/.test(node.name))g.scale(1,.67,1);const surface=node.name.startsWith('roof')?roofMat:finish.shell;if(!parts.has(surface))parts.set(surface,[]);parts.get(surface).push(g)}joinShell(parts)
  const frame=0x444b50, plaster=0xe2ceae;
  const glass=finish.glazing;
  window.glass=glass;
@@ -760,7 +826,7 @@ for(let k=0;k<2;k++){
 
 // Layered leaf clusters. Draw individual leaves into reusable cutout textures,
 // with separate, instanced branch geometry and a lighter distant canopy.
-const compact=matchMedia("(pointer:coarse)").matches;
+const compact=quality.lod<80;
 const pocketGeo=new T.PlaneGeometry(1,1,compact?2:4,compact?2:4);
 let att=pocketGeo.attributes.position;for(let i=0;i<att.count;i++)att.setZ(i,.25-.62*(att.getX(i)**2+att.getY(i)**2));pocketGeo.computeVertexNormals();
 const liteGeo=new T.PlaneGeometry(1,1);
@@ -906,10 +972,38 @@ foliageLOD.push([detailMeshes,coarseMeshes]);
 for(let child of scene.children.slice(begin))libDetail.add(child);
 seed=oldSeed;
 }
-function updateCanopy(){
- const near=cam.position.distanceToSquared(libDetail.localToWorld(new V(0,4,54)))<(matchMedia('(pointer:coarse)').matches?61:104)**2;
- for(let [fine,simple] of foliageLOD){for(let m of fine)m.visible=near;for(let m of simple)m.visible=!near}
+const canopyCentre=libDetail.localToWorld(new V(0,4,54)),canopyMid=new T.PlaneGeometry(1,1,2,2);
+const midPos=canopyMid.attributes.position;
+for(let i=0;i<midPos.count;i++)midPos.setZ(i,.25-.62*(midPos.getX(i)**2+midPos.getY(i)**2));
+canopyMid.computeVertexNormals();
+let canopyLevel=-1;
+for(const [fine,simple] of foliageLOD)for(const m of fine){
+ m.userData.pocket=m.geometry!==simple[0]?.geometry&&m.geometry.attributes.position.count>4;
+ // Thin supplementary cards uniformly across every crown, never whole trees.
+ if(!m.userData.pocket&&quality.foliage<1){
+  let n=Math.round(m.count*quality.foliage);
+  for(let i=0;i<n;i++){
+   let j=Math.floor(i/quality.foliage);
+   m.instanceMatrix.array.copyWithin(i*16,j*16,j*16+16);
+   m.instanceColor.array.copyWithin(i*3,j*3,j*3+3)
+  }m.count=n
+ }
+ m.userData.original=m.geometry
 }
+function updateCanopy(){
+ const d=cam.position.distanceTo(canopyCentre),r=quality.lod;
+ let level=d<r*.68?0:d<r?1:2;
+ if(level===canopyLevel||canopyLevel>=0&&Math.abs(d-(Math.max(level,canopyLevel)===2?r:r*.68))<4)return;
+ canopyLevel=level;
+ for(const [fine,simple] of foliageLOD){
+  for(const m of fine){m.visible=level!==2;if(m.userData.pocket)m.geometry=level===1?canopyMid:m.userData.original}
+  for(const m of simple)m.visible=level===2
+ }
+}
+
+
+
+
 
 
 // Atmosphere and rippled planar reflection
@@ -946,7 +1040,7 @@ const mirrorCam=cam.clone(),water=mesh(new T.PlaneGeometry(135,175),new T.Shader
  vec3 base=mix(vec3(.09,.38,.37),vec3(.30,.61,.57),.42*l+.32+w*.17);
  base=mix(base,vec3(.21,.34,.34),gold*.65);
  float f=clamp(.27+.45*smoothstep(1.,22.,d)+.12*w,.1,.89);
- float aerial=smoothstep(5.,32.,cameraPosition.y);vec3 col=mix(base,refl,f*(1.-aerial*.88));col=mix(col,vec3(.19,.42,.32),.26*aerial);
+ float aerial=smoothstep(5.,32.,cameraPosition.y);vec3 col=mix(base,refl,${quality.water?"f":"0.0"}*(1.-aerial*.88));col=mix(col,vec3(.19,.42,.32),.26*aerial);
  col+=vec3(.8,.93,1.)*smoothstep(.53,.78,w+rip*.78)*.38;
  gl_FragColor=vec4(col,1.);
  }`}),20,SITE.waterY,-64,false);
@@ -1288,10 +1382,10 @@ function sway(t){
  birds.forEach((g,i)=>{let a=t*.095+i*.053;
  g.position.set(-12+52*sin(a),24+sin(a*4+i)*2+i*.65,-57+49*cos(a)+6*cos(i*1.8));
  g.rotation.y=a;g.children[0].rotation.z=1.26+.39*sin(6*t+i);g.children[1].rotation.z=-g.children[0].rotation.z});
- for(let j=0;j<drops.length/3;j++){let u=(t*1.31+j*.618)%1,[x,z]=court(D.signQ+(Math.floor(j/54)-3)*1.53+u*.2*sin(j*15),D.signU+1.36+u*.24*cos(j*9));drops[j*3]=x;drops[j*3+1]=D.paving+.349+u*(1-u)*(2.52+.39*cos(j));drops[j*3+2]=z}
+ if(spray.visible)for(let j=0;j<jets.length;j++){const a=jets[j],u=(t*1.31+j*.618)%1;drops[j*3]=a[0]+u*a[2];drops[j*3+1]=D.paving+.349+u*(1-u)*a[4];drops[j*3+2]=a[1]+u*a[3]}
  dropGeo.attributes.position.needsUpdate=true;
  for(let i=0;i<leafSet.count;i++){
- let [x,z]=onTour(i*.618034);obj.position.set(x+1.7*cos(i+t*.56),terrainDelta(x,z)+8-((i*.92+t*.61)%8),z+sin(i+t));obj.scale.set(.6,.18,1.3).multiplyScalar(Math.min(1,obj.position.distanceTo(cam.position)/2.6));obj.rotation.set(t+i,i,t*.72+i);obj.updateMatrix();leafSet.setMatrixAt(i,obj.matrix)
+ const a=leafBases[i],x=a[0],z=a[1];obj.position.set(x+1.7*cos(i+t*.56),a[2]+8-((i*.92+t*.61)%8),z+sin(i+t));obj.scale.set(.6,.18,1.3).multiplyScalar(Math.min(1,obj.position.distanceTo(cam.position)/2.6));obj.rotation.set(t+i,i,t*.72+i);obj.updateMatrix();leafSet.setMatrixAt(i,obj.matrix)
  }leafSet.instanceMatrix.needsUpdate=true
 }
 
@@ -1306,10 +1400,11 @@ function standHeight(x,z){if(z>=42&&x>=10&&x<=56)return highLevel+clamp((z-42)*.
 const visited=new Set(),keys=new Set(),player={x:0,z:0,yaw:0,pitch:0};
 let sx=0,sz=0,walk=0,bob=0,frame=0,dirty=true,elapsed=0,dusk=false,stickX=0,stickY=0,msgTimer,helpTimer,drag=null,joystick=null,audioCtx,master,audioOn=false;
 const p=player,openMap=() => !$('panel').hidden;
+let lastMirror=-1;
 function resize(){
  let w=innerWidth,h=innerHeight;cam.aspect=w/h;cam.fov=w/h<1?74:56;cam.updateProjectionMatrix();
- renderer.setPixelRatio(min(devicePixelRatio,1.45,Math.sqrt(2300000/(w*h))));renderer.setSize(w,h);renderer.getDrawingBufferSize(U.res.value);
- lakeRT.setSize(Math.ceil(U.res.value.x*.61),Math.ceil(U.res.value.y*.61));
+ renderer.setPixelRatio(min(devicePixelRatio,graphics.mobile?min(1.45,Math.sqrt(2300000/(w*h))):2)*quality.scale*dynamicFactor);renderer.setSize(w,h);renderer.getDrawingBufferSize(U.res.value);
+ const k=[0,.31,.46,.61][quality.water];lakeRT.setSize(max(1,Math.ceil(U.res.value.x*k)),max(1,Math.ceil(U.res.value.y*k)));lastMirror=-1;
  mirrorCam.fov=cam.fov;mirrorCam.aspect=cam.aspect;mirrorCam.updateProjectionMatrix();dirty=true
 }
 window.addEventListener('resize',resize);resize();
@@ -1323,7 +1418,7 @@ function area(){
  let [fu,fv]=local(p.x,p.z);let label=fu>=facadeU&&fu<=topU&&abs(fv)<14?(fu<=thresholdStart?'图书馆入口':'图书馆上层平台'):fu<79&&fu>35&&fv>14&&fv<38?'静湖入口':fu<57&&fu>38&&abs(fv)<14?'图书馆台阶':fu>=56.8&&fu<79&&fv>-29&&fv<=14?'图书馆前广场':p.z>=SITE.railZ&&p.z<=19&&p.x<109?(p.x>SITE.highX?'校园主路坡道':'静湖南岸'):p.z>22||p.z>10&&p.x>89?(p.x<64?'第一教学楼前':p.x>109?'第二教学楼前':'教学区林荫道'):p.x>91&&p.z<-40?'图书馆前广场':p.z<-81?'林间水道':p.x>66?'静湖东岸':p.x<2?'静湖西岸':p.z>2?'静湖南岸':'静湖北岸';
  destinations.forEach(([name,x,z],i)=>{if(hypot(x-p.x,z-p.z)<6){
  label=name;if(!visited.has(i)){visited.add(i);if(visited.size>1)pop(visited.size===destinations.length?'八处风景都已到访 · 继续自由漫步':'到访了「'+name+'」');$('total').textContent=visited.size+' / 8'}
- }});$('loc').textContent=label
+ }});if($('loc').textContent!==label)$('loc').textContent=label
 }
 const params=new URLSearchParams(location.search),hall=params.get('hall'),view=params.get('view');place(view==='library'||view==='entry'||view==='square'?1:view==='wall'?4:hall==='1'?6:hall==='2'?7:0);
 if(view==='entry'||view==='square'){let entry=view==='entry',[x,z]=court(entry?-15.4:-6.9,entry?74.8:74.9);Object.assign(p,{x,z,yaw:B+(entry?.234:-.56),pitch:entry?.04:.068});area()}
@@ -1337,7 +1432,7 @@ function allowed(x,z){
  if(u>=facadeU&&u<D.foot&&-v>=-41&&-v<47&&!courtAccess(-v,u))return false;
  }
 
- for(let [X,Z,w,d,c,s]of obstacles){let u=x-X,v=z-Z;if(abs(u*c-v*s)<w&&abs(u*s+v*c)<d)return false}return true
+ for(let [X,Z,w,d,c,s]of grid.get(cellId(x,z))||empty){let u=x-X,v=z-Z;if(abs(u*c-v*s)<w&&abs(u*s+v*c)<d)return false}return true
 }
 const held=k=>keys.has(k)?1:0;
 let tour=false,aTour=0,left=0,freeLook=0;
@@ -1387,8 +1482,8 @@ function move(dt){
  sx+=((dx*cos(p.yaw)+dz*sin(p.yaw))*speed-sx)*k;
  sz+=((dz*cos(p.yaw)-dx*sin(p.yaw))*speed-sz)*k;
  let px=p.x,pz=p.z;
- if(allowed(p.x+sx*dt,p.z))p.x+=sx*dt;
- if(allowed(p.x,p.z+sz*dt))p.z+=sz*dt;
+ if(sx!==0&&allowed(p.x+sx*dt,p.z))p.x+=sx*dt;
+ if(sz!==0&&allowed(p.x,p.z+sz*dt))p.z+=sz*dt;
  let s=hypot(px-p.x,pz-p.z);walk+=s*3.3;bob+=((s>.0001?.024:0)-bob)*k;
  if(s>.00001){area();if(audioOn&&Math.floor(walk/PI)!==Math.floor((walk-s*3.3)/PI))stepSound()}
  if(turn||s>.00001||bob>.0001)dirty=true
@@ -1398,19 +1493,208 @@ function light(){
  U.gold.value=dusk?1:0;hemi.color.set(dusk?0xffdecd:0xfffaff);hemi.intensity=dusk?1.22:1.7;
  sun.position.set(dusk?-128:-82,dusk?78:180,dusk?20:81);sun.color.set(dusk?0xffa757:0xffebc6);
  scene.fog.color.set(dusk?0xffd7b2:0xe6f4ef);glass.emissive.set(dusk?0x854e21:0);lampMat.emissive.set(dusk?0xffad49:0x997434);
- renderer.shadowMap.needsUpdate=true;dirty=true;$('time').classList.toggle('on',dusk)
+ renderer.shadowMap.needsUpdate=true;lastMirror=-1;dirty=true;$('time').classList.toggle('on',dusk)
 }
 light();$('time').onclick=()=>{dusk=!dusk;light();pop(dusk?'暮色 · 灯火初上':'晴昼 · 湖光树影')};
+// Broad phase in world metres. Rotated obstacle bounds include the original player margin.
+const cellId=(x,z)=>Math.floor(x/12)*256+Math.floor(z/12),grid=new Map(),empty=[];
+for(const o of obstacles){
+ const [x,z,w,d,c,s]=o,dx=abs(w*c)+abs(d*s),dz=abs(w*s)+abs(d*c);
+ for(let i=Math.floor((x-dx)/12);i<=Math.floor((x+dx)/12);i++)
+ for(let j=Math.floor((z-dz)/12);j<=Math.floor((z+dz)/12);j++){
+  let k=i*256+j;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(o)
+ }
+}
+const leafBases=Array.from({length:leafSet.count},(_,i)=>{
+ const [x,z]=onTour(i*.618034);return [x,z,terrainDelta(x,z)]
+});
+const jets=Array.from({length:drops.length/3},(_,j)=>{
+ let [x,z]=court(D.signQ+(Math.floor(j/54)-3)*1.53,D.signU+1.36);
+ return [x,z,.2*sin(j*15),.24*cos(j*9),2.52+.39*cos(j)]
+});
+const sprayBounds=new T.Sphere(new V(LX+D.signQ,1,LZ+D.signU+1.36),6);
+const cameraClip=new T.Frustum(),clipMat=new T.Matrix4();
+const lakeBounds=[];
+for(let x=-48;x<=76;x+=16)for(let z=-152;z<15;z+=16){
+ if(lakeSurface(x+8,z+8)||shorePts.some(([a,b])=>a>=x&&a<=x+16&&b>=z&&b<=z+16))
+ lakeBounds.push(new T.Box3(new V(x-1,SITE.waterY-.15,z-1),new V(x+17,SITE.waterY+.15,z+17)))
+}
+let lakeVisible=false,reflections=0;
+const mirrorEye=new V(),mirrorDir=new T.Quaternion();
+const distanceDetails=[],drawables=[];
+scene.traverse(m=>{
+ if(!m.isMesh&&!m.isPoints)return;
+ drawables.push(m);
+ if(m.isInstancedMesh&&m!==leafSet)m.updateMatrix();
+});
+scene.updateMatrixWorld(true);
+for(const m of drawables){
+ if(!m.isInstancedMesh||m===leafSet||m.parent===libDetail||m.parent===libGroup)continue;
+ const bounds=m.boundingSphere.clone().applyMatrix4(m.matrixWorld);
+ // Keep large masses, silhouettes and the sky at full range. Only small props qualify.
+ const e=m.instanceMatrix.array;let largest=0;
+ for(let i=0;i<e.length;i+=16)largest=max(largest,hypot(e[i],e[i+1],e[i+2]),hypot(e[i+4],e[i+5],e[i+6]),hypot(e[i+8],e[i+9],e[i+10]));
+ if(largest<5)distanceDetails.push([m,bounds,largest])
+}
+function passes(){
+ cam.updateMatrixWorld();cameraClip.setFromProjectionMatrix(clipMat.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+ for(const [m,b,r] of distanceDetails){
+  const limit=quality.far*(r<.6?.72:1);
+  m.visible=flying||b.distanceToPoint(cam.position)<limit+(m.visible?8:0)
+ }
+ spray.visible=cameraClip.intersectsSphere(sprayBounds);
+ let seen=false;for(const box of lakeBounds)if(cameraClip.intersectsBox(box)){seen=true;break}
+ water.visible=seen;
+ if(seen&&quality.water){
+  const age=elapsed-lastMirror,shift=cam.position.distanceToSquared(mirrorEye),angle=1-abs(cam.quaternion.dot(mirrorDir));
+  const cadence=quality.water===3?36:quality.water===2?20:10;
+  if(!lakeVisible||lastMirror<0||shift>2||angle>.00045||age>=(dirty?1/cadence:.20)){
+   reflection();reflections++;lastMirror=elapsed;mirrorEye.copy(cam.position);mirrorDir.copy(cam.quaternion)
+  }
+ }
+ lakeVisible=seen;dirty=false
+}
 function render(){
- pose();updateCanopy();U.clock.value=elapsed;sway(elapsed);
- if(dirty||frame%6===0){reflection();dirty=false}
- renderer.render(scene,cam);frame++
+ pose();updateCanopy();U.clock.value=elapsed;
+ if(monitor.active)monitor.begin();
+ passes();
+ renderer.render(scene,cam);frame++;
+ if(monitor.active)monitor.end()
 }
-let last=performance.now();
+let last=performance.now(),deadline=0,windowStart=last,windowFrames=0,goodWindows=0;
 function animate(now){
- requestAnimationFrame(animate);let dt=min(.086,(now-last)/1000);
- if(dt<.011||document.hidden)return;last=now;elapsed+=dt;move(dt);render()
+ requestAnimationFrame(animate);
+ if(document.hidden||now+.25<deadline)return;
+ const cap=quality.cap;
+ if(cap){let interval=1000/cap;deadline=deadline&&now-deadline<interval?deadline+interval:now+interval}
+ let dt=min(.086,max(0,(now-last)/1000));last=now;
+ if(monitor.active)monitor.start=performance.now();
+ elapsed+=dt;move(dt);render();
+ if(quality.dynamic){
+  windowFrames++;if(now-windowStart>1800){
+   const fps=windowFrames*1000/(now-windowStart),goal=min(cap||Infinity,quality.dynamic);
+   let old=dynamicFactor;
+   if(fps<goal*.9){dynamicFactor=max(.65,old-.1);goodWindows=0}
+   else if(fps>=goal*.98&&++goodWindows>=3){dynamicFactor=min(1,old+.05);goodWindows=0}
+   if(old!==dynamicFactor)resize();
+   windowFrames=0;windowStart=now
+  }
+ }
 }
+document.addEventListener('visibilitychange',()=>{last=windowStart=performance.now();deadline=windowFrames=0;monitor.reset()});
+
+
+// F3 profiling is opt-in. Timers are polled asynchronously, never gl.finish().
+const monitor=(()=>{
+ document.body.insertAdjacentHTML('beforeend',`<aside id="stats" hidden style="position:fixed;z-index:9;top:10px;left:10px;pointer-events:none;padding:13px;background:#0b201dee;border:1px solid #ffffff40;border-radius:12px;color:#effbf6">
+ <div style="color:#a6e5ba;letter-spacing:.1em">花溪　 /　 性能监控　　 F3</div>
+ <pre id="readout" style="font:13px/1.65 Consolas,monospace;margin:6px 0">采样中…</pre>
+ <canvas id="times" width="275" height="56"></canvas></aside>`);
+ const gl=renderer.getContext(),ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+ let pending=[],gpu=null,query=null,frames=[],cpu=0,samples=0,previous=0,refresh=0,baseline=0,visible=0,total=0;
+ const saved=new Map(),graph=$('times').getContext('2d');
+ const size=m=>m.isInstancedMesh?m.count:1;
+ function count(r,s,c){if(c===cam)visible+=size(this)}
+ function reset(){frames.length=0;previous=baseline=refresh=samples=cpu=0;gpu=null}
+ function toggle(){
+  api.active=!api.active;$('stats').hidden=!api.active;reset();
+  renderer.info.autoReset=!api.active;renderer.info.reset();total=0;
+  for(let m of drawables){
+   if(api.active){saved.set(m,m.onBeforeRender);m.onBeforeRender=count;total+=size(m)}
+   else m.onBeforeRender=saved.get(m)
+  }
+  if(!api.active){saved.clear();for(const q of pending)gl.deleteQuery(q);pending.length=0}
+ }
+ function begin(){
+  renderer.info.reset();visible=0;
+  if(!ext)return;
+  const bad=gl.getParameter(ext.GPU_DISJOINT_EXT);
+  if(bad)gpu=null;
+  while(pending.length&&(bad||gl.getQueryParameter(pending[0],gl.QUERY_RESULT_AVAILABLE))){
+   const q=pending.shift();if(!bad)gpu=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gl.deleteQuery(q)
+  }
+  if(!bad&&pending.length<5&&frame%3===0){query=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,query)}
+ }
+ function end(){
+  if(query){gl.endQuery(ext.TIME_ELAPSED_EXT);pending.push(query);query=null}
+  let now=performance.now();cpu+=now-api.start;samples++;
+  if(previous)frames.push(now-previous);else{baseline=reflections;refresh=now}
+  previous=now;
+  if(now-refresh<400||!frames.length)return;
+  while(frames.length>1200)frames.shift();
+  const mean=a=>a.reduce((s,v)=>s+v,0)/a.length,fmt=x=>x.toFixed(1),tail=frames.slice().sort((a,b)=>b-a).slice(0,Math.ceil(frames.length*.01));
+  const {render:r,memory:m}=renderer.info;
+  $('readout').textContent=[
+   graphics.title(quality)+'  '+canvas.width+' × '+canvas.height+'  '+(quality.cap||'不限')+' FPS',
+   '实时 '+fmt(1000/mean(frames.slice(-12)))+'   平均 '+fmt(1000/mean(frames)),
+   '1% Low '+fmt(1000/mean(tail))+'    '+frames.length+' 帧窗口',
+   '帧时间 '+fmt(frames.at(-1))+' ms',
+   'CPU '+(cpu/samples).toFixed(2)+' ms   GPU '+(gpu===null?(ext?'等待':'不支持'):gpu.toFixed(2)+' ms'),
+   'Draw Calls '+r.calls+'   三角形 '+r.triangles.toLocaleString(),
+   '主视图提交 / 总物件  '+visible+' / '+total,
+   '几何体 '+m.geometries+'   纹理 '+m.textures,
+   '反射 '+(reflections-baseline)+' 次 / 本次监控',
+   '帧时间曲线　参考线 16.7 ms'
+  ].join('\n');
+  graph.fillStyle='#132e2c';graph.fillRect(0,0,275,56);graph.fillStyle='#e6b469';graph.fillRect(0,30,275,1);
+  graph.beginPath();frames.slice(-138).forEach((v,i)=>graph.lineTo(i*2,55-min(54,v*1.5)));graph.strokeStyle='#9decc4';graph.stroke();
+  refresh=now;cpu=samples=0
+ }
+ const api={active:false,start:0,toggle,begin,end,reset};return api
+})();
+(function graphicsPanel(){
+ const gl=renderer.getContext(),dbg=gl.getExtension('WEBGL_debug_renderer_info');
+ const gpu=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'浏览器未提供 GPU 信息';
+ const device={gpu,cores:navigator.hardwareConcurrency||'—',maxTexture:gl.getParameter(gl.MAX_TEXTURE_SIZE),msaa:gl.getContextAttributes().antialias};
+ const {fields,keys,presets,store,defaults,profile,title}=graphics;
+ const gear=document.createElement('button');gear.id='graphics';gear.title='画质设置 · F3 性能监控';gear.setAttribute('aria-label','画质设置');
+ gear.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>';
+ $('guide').before(gear);
+ document.body.insertAdjacentHTML('beforeend',`
+ <style>
+ #qualityBox{box-sizing:border-box;width:min(510px,95vw);max-height:92dvh;overflow:auto;touch-action:pan-y;border:0;border-radius:18px;background:#f5f6ef;color:#173930;padding:22px;box-shadow:0 16px 64px #071e2466}
+ #qualityBox::backdrop{background:#09221d80}
+ #qualityBox h2{font-size:22px;margin:0}#qualityBox p{font:12px/1.6 "Microsoft Yahei",sans-serif;color:#557066}
+ #qualityBox label,#qualityBox header,#qualityBox footer{display:flex;align-items:center;justify-content:space-between;gap:6px;touch-action:pan-y}
+ #qualityBox label{padding:5px 0;border-bottom:1px solid #dbe4dc}
+ #qualityBox button,#qualityBox select{border-radius:8px;padding:8px 11px;color:#143d34;background:#e3ebe3;border:0;font:inherit}
+ #qualityBox select{width:44%;cursor:pointer}
+ #qualityBox #applyG{background:#194e40;color:white}#qualityBox footer{flex-wrap:wrap}
+ @media(max-width:360px){nav{gap:3px}nav button{width:32px;height:32px}}
+ </style>
+ <dialog id="qualityBox"><header><h2>画质与性能</h2><button id="dismissG">关闭</button></header><p id="deviceG"></p>
+ <label>画质方案<select id="presetG">${[...Object.keys(presets),'自定义'].map(t=>'<option>'+t+'</option>').join('')}</select></label>
+ ${keys.map(k=>{let [name,vals,text,suffix]=fields[k];return '<label>'+name+'<select id="opt_'+k+'">'+vals.map((v,i)=>'<option value="'+v+'">'+(text?.[i]||v+(suffix||''))+'</option>').join('')+'</select></label>'}).join('')}
+ <p>档位为目标配置。动态分辨率开启时可降至所选比例的 65%。应用后重载场景，保留观察位置。</p>
+ <footer><button id="showStats">性能面板 F3</button><button id="defaultG">设备默认</button><button id="applyG">应用并重载</button></footer></dialog>`);
+ const dialog=$('qualityBox'),preset=$('presetG'),control=k=>$('opt_'+k);
+ function fill(q){for(const k of keys)control(k).value=q[k];preset.value=title(q)}
+ gear.onclick=()=>{resetInput();fill(quality);$('deviceG').textContent=(graphics.mobile?'触屏':'电脑')+' · '+device.cores+' 线程 · '+canvas.width+' × '+canvas.height+' · MSAA '+(device.msaa?'开':'关')+'\n'+device.gpu;dialog.showModal()};
+ $('dismissG').onclick=()=>dialog.close();
+ $('showStats').onclick=()=>{dialog.close();monitor.toggle()};
+ $('defaultG').onclick=()=>fill(profile(defaults));
+ for(const k of keys)control(k).onchange=()=>preset.value='自定义';
+ preset.onchange=()=>{if(presets[preset.value])fill(profile(presets[preset.value]))};
+ $('applyG').onclick=()=>{
+  try{localStorage.setItem(store,JSON.stringify(keys.map(k=>+control(k).value)));
+   sessionStorage.setItem('huaxi.resume',JSON.stringify({p,flying,orbit,tilt,airDist,dusk}));location.reload()
+  }catch{dialog.close();pop('浏览器存储不可用，未能保存画质')}
+ };
+ try{
+  const save=JSON.parse(sessionStorage.getItem('huaxi.resume'));sessionStorage.removeItem('huaxi.resume');
+  if(save){Object.assign(p,save.p);({orbit,tilt,airDist,dusk}=save);light();if(save.flying)birdView(true);else area()}
+ }catch{}
+})();
+
+
+
+
+
+
+
+
+
+
 function photo(){
  render();let link=document.createElement('a');link.download='静湖漫步-'+$('loc').textContent+'-'+Date.now()+'.png';link.href=canvas.toDataURL();link.click();$('fade').style.opacity=.65;setTimeout(()=>$('fade').style.opacity=0,120);pop('已拍照 · '+$('loc').textContent)
 }
@@ -1465,6 +1749,7 @@ $('audio').onclick=()=>{
 };
 onblur=resetInput;
 addEventListener('keydown',e=>{
+ if(e.code==="F3"){e.preventDefault();if(!e.repeat)monitor.toggle();return}if($('qualityBox')?.open)return;
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code.startsWith('Arrow'))e.preventDefault();
  if(e.repeat)return;
