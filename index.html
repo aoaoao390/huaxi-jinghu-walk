@@ -109,8 +109,9 @@ function texture(w,h,f,n=1){let el=document.createElement('canvas');el.width=w;e
  let t=new T.CanvasTexture(el);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(n,n);t.anisotropy=4;return t}
 const cube=new T.BoxGeometry(),stone=new T.DodecahedronGeometry(.5),crown=new T.IcosahedronGeometry(.5,1),rod=new T.CylinderGeometry(.45,.55,1,6),ball=new T.SphereGeometry(.5,7,5),batches=new Map(),obj=new T.Object3D(),tint=new T.Color();
 const plain=paint(0xffffff),unlit=flat(0xffffff);
+let gradeOffset=0,followGround=false;
 function instance(geo,x,y,z,w,h,d,color,ry=0,rx=0,rz=0,mat=plain){
- obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.rotation.set(rx,ry,rz,'YXZ');obj.updateMatrix();
+ obj.position.set(x,y+gradeOffset+(followGround?terrainDelta(x,z):0),z);obj.scale.set(w,h,d);obj.rotation.set(rx,ry,rz,'YXZ');obj.updateMatrix();
  let k=geo.id+'_'+mat.id;
  if(!batches.has(k))batches.set(k,{geo,mat,items:[]});
  batches.get(k).items.push([obj.matrix.clone(),color])
@@ -129,22 +130,88 @@ function tiles(c,w,h){for(let j=0;j<8;j++)for(let i=-1;i<4;i++){
 let x=(i+.5*(j%2))*w/4,z=j*h/8; c.fillStyle=pick(['#b9b5a8','#c3bda9','#bab6ae','#c6c2b7','#b5b3a9']);c.fillRect(x,z,w/4,h/8);c.strokeStyle='#6e695c';c.lineWidth=1.5;c.strokeRect(x,z,w/4,h/8);
 c.fillStyle='#ffffff80';c.fillRect(x+1,z+1,w/4-2,1)}grain(c,w,h)}
 let paving=texture(512,512,tiles),grassTex=texture(512,512,(c,w,h)=>{c.fillStyle='#86a657';c.fillRect(0,0,w,h);grain(c,w,h,90000);for(let i=0;i<4000;i++){c.fillStyle=pick(['#96be55','#6d8c44','#c4c96a']);c.fillRect(R(0,w),R(0,h),1,4)}});
-function floor(x,z,w,d,y=.014){let tex=paving.clone();tex.repeat.set(w/4.4,d/4.4);let m=mesh(new T.PlaneGeometry(w,d),paint(0xffffff,{map:tex}),x,y,z,false);m.rotation.x=-PI/2;m.receiveShadow=true}
+function floor(x,z,w,d,y=.014){let tex=paving.clone();tex.repeat.set(w/4.4,d/4.4);let m=mesh(new T.PlaneGeometry(w,d),paint(0xffffff,{map:tex}),x,y+gradeOffset,z,false);m.rotation.x=-PI/2;m.receiveShadow=true}
 // Shoreline and paths derived from OpenStreetMap contributors, ODbL 1.0
 const outline=[[76,-21],[74,-17],[70,-14],[68,-10],[70,1],[67,7],[64,10],[0,10],[-1,15],[-7,15],[-15,17],[-24,7],[-25,2],[-29,2],[-33,-4],[-38,-8],[-38,-13],[-27,-20],[-28,-24],[-24,-31],[-18,-29],[-14,-31],[-11,-31],[-3,-36],[10,-41],[21,-59],[22,-75],[28,-89],[24,-95],[24,-99],[28,-105],[32,-106],[33,-110],[30,-112],[31,-117],[30,-120],[27,-123],[25,-132],[24,-138],[24,-142],[29,-144],[34,-144],[34,-141],[40,-140],[41,-137],[39,-134],[39,-130],[39,-128],[41,-127],[46,-127],[49,-123],[50,-120],[47,-111],[54,-105],[56,-101],[52,-94],[42,-89],[39,-79],[37,-74],[34,-72],[39,-61],[46,-59],[54,-61],[62,-60],[66,-55],[69,-48],[72,-46],[74,-45],[76,-36],[79,-29],[79,-23]];
 const path=[[28,-66.6],[18,-65],[9,-63],[6,-49],[-6,-40],[-24,-36],[-32,-25],[-43,-14],[-41,-4],[-29,9],[-17,21],[-3,20],[4,15],[31,15],[64,15],[75,4],[73,-10],[84,-24],[84,-37],[79,-49],[75,-57],[83,-62],[95,-61],[107,-53],[121,-50],[132,-54],[129,-60],[121,-58],[110,-55],[98,-64],[79,-70],[64,-73],[50,-70],[37,-68]];
 const north=[[9,-63],[14,-81],[19,-107],[20,-134],[21,-148],[38,-151],[49,-133],[54,-119],[54,-112],[61,-102],[64,-73]];
 function curve(arr,closed=false){return new T.CatmullRomCurve3(arr.map(([x,z])=>new V(x,0,z)),closed,'catmullrom',.32)}
 const bridgeLine=Array.from({length:13},(_,j)=>[16+j*3,-105+1.8*sin(j*.57)]);
-const schoolWalk=[[31,15],[32,25],[33,36],[44,38],[69,38],[93,36],[111,31],[129,26],[134,23],[130,17],[111,15],[83,15],[64,15]];
-// Library frame. q increases to the right when looking at the library; u increases toward the road.
-// Photographic estimates in metres. Both walkable surfaces and meshes use these dimensions.
-const A=-1.325,C=cos(A),S=sin(A),LX=115,LZ=-116,B=A+PI/2;
+// Survey control in metres. Elevations reported relative to the second court, H0.
+// B=0 points the library doors south. q points east and u points south.
+const SITE=Object.freeze({
+ h0:.039, railZ:10.55, roadWidth:8.45, highX:64, lowX:108, roadRise:2.4,
+ libraryX:137, curbU:70.8, curbRise:.121,
+ upperDepth:13.5, thresholdCount:3, thresholdTread:.39, thresholdRise:.155,
+ thresholdLanding:2.25, entranceHalfWidth:9, wallClearance:1.20,
+ waterY:-.39
+});
+const A=-PI/2,C=0,S=-1,LX=SITE.libraryX,LZ=SITE.railZ-SITE.curbU,B=0;
+const baseLevel=SITE.h0,highLevel=baseLevel+SITE.roadRise;
+// Keep the whole of Hall 1 on its plateau. Blend the sloping embankment back
+// into the original flat topography beyond the west and east lake paths.
+function terrainDelta(x,z){
+ let t=clamp((z-42)/21,0,1),east=SITE.lowX+2*t,west=SITE.highX+24*t;
+ let road=clamp((east-x)/(east-west),0,1);
+ let bank=clamp((z+26)/35,0,1)*clamp((x+57)/32,0,1);
+ let corner=clamp((108-x)/19,0,1);
+ return SITE.roadRise*road*bank*(1-(1-corner)*clamp((SITE.railZ-z)/12,0,1))
+}
+function streetHeight(x,z){return baseLevel+terrainDelta(x,z)}
+const roadZ=SITE.railZ+SITE.roadWidth/2;
+// Preserve original shoreline triangles in plan. Cut the terrain along sampled
+// grid lines only in the affected zone before assigning actual vertex heights.
+function drapeLawn(g){
+ const p=g.attributes.position,idx=g.index.array,verts=[],uv=[];
+ function write(poly){
+  for(let j=2;j<poly.length;j++)for(let [x,z] of [poly[0],poly[j-1],poly[j]]){
+   verts.push(x,terrainDelta(x,z),z);uv.push(x,-z)
+  }
+ }
+ function split(poly,k,b){
+  let lo=[],hi=[],a=poly[poly.length-1];
+  for(let v of poly){
+   if((v[k]-b)*(a[k]-b)<0){
+    let f=(b-a[k])/(v[k]-a[k]),q=[a[0]+(v[0]-a[0])*f,a[1]+(v[1]-a[1])*f];
+    lo.push(q);hi.push(q)
+   }
+   if(v[k]<=b)lo.push(v);if(v[k]>=b)hi.push(v);a=v
+  }return [lo,hi]
+ }
+ function cut(poly,k,bands,emit){
+  let a=poly;for(let v of bands){
+   if(a.length<3)return;
+   if(a.every(p=>p[k]>=v))continue;
+   if(a.every(p=>p[k]<=v))break;
+   let [l,h]=split(a,k,v);if(l.length>2)emit(l);a=h
+  }if(a.length>=3)emit(a)
+ }
+ let xs=[-57,-48,-40,-32,-25,0,32,64,68,72,76,80,84,88,90,92,94,96,98,100,102,104,106,108,110],
+ zs=[-26,-23,-20,-17,-14,-11,-8,-5,-2,0,2,4,6,8,9,SITE.railZ,19,42,44,46,48,50,52,54,56,58,60,62,63];
+ for(let i=0;i<idx.length;i+=3){
+  let poly=[0,1,2].map(j=>[p.getX(idx[i+j]),p.getZ(idx[i+j])]);
+  if(poly.every(v=>v[1]<=-26)||poly.every(v=>v[0]>=110)||poly.every(v=>v[0]<=-57))write(poly);
+  else cut(poly,1,zs,v=>cut(v,0,xs,write))
+ }
+ let out=new T.BufferGeometry();out.setAttribute('position',new T.Float32BufferAttribute(verts,3));out.setAttribute('uv',new T.Float32BufferAttribute(uv,2));out.computeVertexNormals();g.dispose();return out
+}
+function roadBed(x0,x1,z0,z1){
+ const w=x1-x0,d=z1-z0,geo=new T.PlaneGeometry(w,d,Math.ceil(w),Math.ceil(d));geo.rotateX(-PI/2);
+ let a=geo.attributes.position;
+ for(let i=0;i<a.count;i++)a.setY(i,streetHeight((x0+x1)/2+a.getX(i),(z0+z1)/2+a.getZ(i)));
+ geo.computeVertexNormals();
+ let t=paving.clone();t.repeat.set(w/4.4,d/4.4);
+ let r=mesh(geo,paint(0xffffff,{map:t}),(x0+x1)/2,0,(z0+z1)/2,false);r.receiveShadow=true
+}
+
+
+const schoolWalk=[[31,15],[32,26],[33,35],[40,36],[43,27],[47,18],[55,roadZ],[64,roadZ],[83,roadZ],[108,roadZ],[120,roadZ],[130,20],[134,24],[136,22],[135,18]];
+
 function local(x,z){return [(x-LX)*C-(z-LZ)*S,(x-LX)*S+(z-LZ)*C]}
 function world(u,v){return [LX+u*C+v*S,LZ-u*S+v*C]}
 const court=(q,u)=>world(u,-q);
 const COURT={
- front:38,foot:56.8,curb:70.8,roadEnd:78.8,paving:.16,road:.039,
+ foot:56.8,curb:SITE.curbU,roadEnd:SITE.curbU+SITE.roadWidth,paving:baseLevel+SITE.curbRise,road:baseLevel,
  main:[-13,-1.2],median:[-1.2,5.4],right:[5.4,13.3],
  runs:4,perRun:10,tread:.325,riser:.166,landing:1.05,
  sideQ:-20.2,sideWidth:4.8,sideCount:4,sideRiser:.145,sideTread:.41,
@@ -153,9 +220,9 @@ const COURT={
 };
 const D=COURT,runLen=D.tread*D.perRun,period=runLen+D.landing,topY=D.paving+D.runs*D.perRun*D.riser,
  topU=D.foot-D.runs*period+D.landing,sideU=D.foot-D.sideCount*D.sideTread,sideY=D.paving+D.sideCount*D.sideRiser;
-const lakeLane=[[D.sideQ,sideU],[-20.2,52],[-21.1,49.8],[-25,48.6],[-30,48.9],[-34.8,45],[-39,41],[-46,36]];
+const lakeLane=[[D.sideQ,sideU],[-20.2,52],[-21.1,49.8],[-25,48.6],[-30,48.9],[-34.8,45],[-40,41],[-45,36],[-48,31],[-50,26],[-53,23.25]];
 const laneCurve=curve(lakeLane),lanePts=laneCurve.getSpacedPoints(112);
-function laneLevel(i){return sideY+(.024-sideY)*clamp((i/112-.15)/.63,0,1)}
+function laneLevel(i){return sideY+(.025-sideY)*clamp((i/112-.15)/.63,0,1)}
 function closestLane(q,u){
  let best=Infinity,at=0;
  for(let i=0;i<112;i++){let a=lanePts[i],b=lanePts[i+1],dx=b.x-a.x,dz=b.z-a.z,
@@ -169,32 +236,42 @@ function stairY(u){
  for(let i=0;i<D.runs;i++)y+=clamp((D.foot-u-i*period)/D.tread,0,D.perRun)*D.riser;
  return y
 }
+const thresholdStart=topU-SITE.upperDepth,thresholdEnd=thresholdStart-SITE.thresholdCount*SITE.thresholdTread,
+ facadeU=thresholdEnd-SITE.thresholdLanding-SITE.wallClearance,
+ shellBack=38-facadeU,doorHeight=topY+SITE.thresholdCount*SITE.thresholdRise;
+function arrivalY(u){return topY+clamp((thresholdStart-u)/SITE.thresholdTread,0,SITE.thresholdCount)*SITE.thresholdRise}
 function rise(x,z){
- let [u,v]=local(x,z),q=-v;
- if(u>D.roadEnd||q<-47||q>50||u<34)return 0;
- if(u>=D.curb+.25)return D.road;
- if(u>=D.foot&&q>=-28&&q<=D.deckEnd)return D.road+(D.paving-D.road)*clamp((D.curb+.25-u)/.5,0,1)*clamp((q+28)*2,0,1)*clamp((D.deckEnd-q)*2,0,1);
- if(q>=D.main[0]&&q<=D.right[1]&&u>=D.front&&u<D.foot)return stairY(u);
+ const [u,v]=local(x,z),q=-v;
+ if(u>=D.foot&&q>=-28&&q<=D.deckEnd&&u<=D.curb+.25)return D.road+(D.paving-D.road)*clamp((D.curb+.25-u)/.5,0,1)*clamp((q+28)*2,0,1)*clamp((D.deckEnd-q)*2,0,1);
+ if(q>=D.main[0]&&q<=D.right[1]&&u>=facadeU&&u<D.foot)return u<=topU?arrivalY(u):stairY(u);
  if(abs(q-D.sideQ)<=D.sideWidth/2&&u>=sideU&&u<D.foot)return D.paving+(D.foot-u)*D.sideRiser/D.sideTread;
- if(q<-16&&u<=sideU+.01){let [d,a]=closestLane(q,u);if(d<6.25)return laneLevel(a)}
- if(q>=D.park||u>=D.foot)return D.road;
- return 0
+ if(q<-16&&q>-56&&u<=sideU+.01&&u>16){
+  let [d,a]=closestLane(q,u);
+  if(d<10.24){
+   let edge=clamp((Math.sqrt(d)-2.14)/1.06,0,1);
+   return laneLevel(a)*(1-edge)+edge*streetHeight(x,z)
+  }
+ }
+ return streetHeight(x,z)
 }
 function courtAccess(q,u){
  if(u>=D.foot&&u<=D.roadEnd&&q>=-45&&q<=47)return true;
- if(u>=D.front&&u<D.foot&&q>=D.main[0]+.22&&q<=D.right[1]-.22)
-  return u<topU-.26||q<D.median[0]-.25||q>D.median[1]+.25;
- if(u<D.foot&&u>33&&q<-16&&q>-43){
+ if(u>=facadeU+SITE.wallClearance&&u<D.foot&&q>=D.main[0]+.22&&q<=D.right[1]-.22){
+  if(u<thresholdStart)return abs(q)<SITE.entranceHalfWidth-.22;
+  return u<topU-.26||q<D.median[0]-.25||q>D.median[1]+.25
+ }
+ if(u<D.foot&&u>16&&q<-16&&q>-55){
   if(u>=sideU)return abs(q-D.sideQ)<D.sideWidth/2-.18;
   return closestLane(q,u)[0]<3.53
  }
- if(u<D.foot&&u>=43&&q>D.park&&q<47)return true;
- return false
+ return u<D.foot&&u>=43&&q>D.park&&q<47
 }
-const forecourtRoute=[[-45,72],[-36,74.7],[-20,74.5],[-7,73.3],[5,72],[15,69],[21,65],[18,62],[5,61.8],[-9,62],[-18,61],[-20.2,58],[-20.2,56.4],...lakeLane].map(([q,u])=>court(q,u));
+// Travel from Hall 2 uphill to the lake, then trace the upper terrace in the reverse direction on the loop.
+const forecourtRoute=[[-7,73.3],[-6.9,66],[-6.9,57],[-6.9,41],[-6.9,35],[-4,32],[0,31],[6,32],[9,35],[9,41],[9,56.2],[10,60],[18,65],[22,64],[19,60],[9,60],[-9,61],[-18,61],[-20.2,58],[-20.2,56.4],...lakeLane].map(([q,u])=>court(q,u));
 
 
-const itinerary=[...path.slice(0,13),...schoolWalk,...path.slice(15,19),...forecourtRoute,...path.slice(31,32),[62,-89],[61,-102],[57,-104],...bridgeLine.slice().reverse(),[18.2,-110],[20,-134],[21,-148],[38,-151],[49,-133],[54,-119],[54,-112],[61,-102],[64,-76],...path.slice(32)];
+const itinerary=[...path.slice(0,13),...schoolWalk,...forecourtRoute,...path.slice(19,21),[79,-64],[79,-70],...path.slice(31,32),[62,-89],[61,-102],[57,-104],...bridgeLine.slice().reverse(),[18.2,-110],[20,-134],[21,-148],[38,-151],[49,-133],[54,-119],[54,-112],[61,-102],[64,-76],...path.slice(32)].reverse();
+
 const tourCurve=curve(itinerary,true),lengthTour=tourCurve.getLength(),onTour=t=>{let a=tourCurve.getPointAt((t%1+1)%1);return [a.x,a.z]};
 const shorePts=curve(outline,true).getSpacedPoints(512).map(v=>[v.x,v.z]);
 function lakeSurface(x,z){
@@ -204,26 +281,29 @@ function lakeSurface(x,z){
 }
 function walkway(arr,w,closed=false,repeat=4.2,y=.022,col=0xffffff){
  const cc=curve(arr,closed),L=cc.getLength(),N=Math.ceil(L/.5),pts=[],uv=[],idx=[];
- for(let i=0;i<=N;i++){let {x,z}=cc.getPointAt(i/N),t=cc.getTangentAt(i/N);for(let s of [-1,1]){pts.push(x+s*t.z*w*.5,y,z-s*t.x*w*.5);uv.push(i*L/N/repeat,(s+1)*w*.5/repeat)}
+ for(let i=0;i<=N;i++){let {x,z}=cc.getPointAt(i/N),t=cc.getTangentAt(i/N);for(let s of [-1,1]){let xx=x+s*t.z*w*.5,zz=z-s*t.x*w*.5;pts.push(xx,y+terrainDelta(xx,zz),zz);uv.push(i*L/N/repeat,(s+1)*w*.5/repeat)}
  let j=2*i;if(i)idx.push(j-2,j-1,j,j-1,j+1,j)}
  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
  let m=mesh(g,paint(col,{map:paving,side:T.DoubleSide}),0,0,0,false);m.receiveShadow=true
 }
 const garden=new T.Shape([[-310,-340],[360,-340],[360,310],[-310,310]].map(([x,z])=>new T.Vector2(x,z)));
 garden.holes.push(new T.Path(shorePts.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z))));
-let lawn=new T.ShapeGeometry(garden);lawn.rotateX(-PI/2);grassTex.repeat.set(.12,.12);
+let lawn=new T.ShapeGeometry(garden);lawn.rotateX(-PI/2);lawn=drapeLawn(lawn);grassTex.repeat.set(.12,.12);
 let ground=mesh(lawn,paint(0xd2dcac,{map:grassTex,side:T.DoubleSide}),0,-.035,0,false);ground.receiveShadow=true;
 for(let i=1;i<shorePts.length;i++){
  let [x,z]=shorePts[i],[a,b]=shorePts[i-1],l=hypot(a-x,b-z);
- box((x+a)/2,-.53,(z+b)/2,l+.13,1,.24,z>9?0x8c8981:0x696347,atan2(z-b,a-x))
+ let dy=terrainDelta((x+a)/2,(z+b)/2);box((x+a)/2,-.53+dy/2,(z+b)/2,l+.13,1+dy,.24,z>9?0x8c8981:0x696347,atan2(z-b,a-x))
 }
-const trail=tourCurve.getSpacedPoints(1100),fork=curve(north).getSpacedPoints(220);
+const eastBank=curve(path.slice(14,21)).getSpacedPoints(180),trail=tourCurve.getSpacedPoints(1600),fork=curve(north).getSpacedPoints(220);
 function distSq(line,x,z){let k=1e8;for(let v of line){let a=v.x-x,b=v.z-z;k=min(k,a*a+b*b)}return k}
-walkway(path.slice(2,20),4.6,false,4,.025);walkway(north,3.7,false,3,.019,0xe7dbbd);
-walkway([[79,-70],[64,-73],[50,-70]],4,false,4,.024);walkway([[86,-65],[86,-88],[74,-143],[98,-207]],5.7,false,4,.021,0xc5c1b7);
-walkway([[2,15],[31,15],[64,15]],9.78,false,4,.028);
-walkway(schoolWalk,6.5,false,4,.029);floor(34,32,55,29,.021);floor(134,33,32,34,.022);
-floor(31,19,79,15,.023);
+walkway(path.slice(2,21),4.6,false,4,.025);walkway(north,3.7,false,3,.019,0xe7dbbd);
+walkway([[75,-57],[79,-64],[79,-70],[64,-73],[50,-70]],4,false,4,.024);walkway([[86,-65],[86,-88],[74,-143],[98,-207]],5.7,false,4,.021,0xc5c1b7);
+
+// One shared edge along the south shore and across the forecourt.
+for(let [a,b] of [[1,SITE.highX],[SITE.highX,SITE.lowX]])roadBed(a,b,SITE.railZ,SITE.railZ+SITE.roadWidth);
+walkway([[44,18],[44,31],[56,37],[69,38],[93,36],[111,31],[129,26],[134,19]],6.5,false,4,.028);
+floor(34,32,55,28,highLevel);floor(134,34,32,30,baseLevel);
+floor(32,22.5,64,7,highLevel-.003);
 
 function bridgeDist(x,z){return (z+66.58+(x-28)*.156)*.988}
 for(let i=0;i<32;i++){
@@ -244,7 +324,7 @@ walkway([[52,-104],[62,-103]],2.6,false,3,.028);
 function words(str,w,h,x,y,z,color='#fffbdf',ang=0){
  let tex=texture(1536,256,(c,W,H)=>{c.font='bold 198px STXingkai, KaiTi, serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle=color;c.shadowBlur=7;c.shadowColor='#111';c.shadowOffsetY=6;
  [...str].forEach((s,i)=>c.fillText(s,(.5+i)*W/str.length,H*.53))});
- let m=mesh(new T.PlaneGeometry(w,h),flat(0xffffff,{map:tex,transparent:true,depthWrite:false}),x,y,z,false);m.rotation.y=ang
+ let m=mesh(new T.PlaneGeometry(w,h),flat(0xffffff,{map:tex,transparent:true,depthWrite:false}),x,y+gradeOffset+(followGround?terrainDelta(x,z):0),z,false);m.rotation.y=ang
 }
 function library(){
  const data=Uint8Array.from(atob('Z2xURgIAAACgLgAA5BkAAEpTT057ImFjY2Vzc29ycyI6W3siYnVmZmVyVmlldyI6MCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjE2LCJtYXgiOlstMzQuMCwyNy4wNDAwMDA5MTU1MjczNDQsMTYuMF0sIm1pbiI6Wy01Mi4wLDI0LjAsLTE2LjBdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MSwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjE2LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjI0LCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MjQsIm1heCI6WzQ0Ljc1LDYuOTA5OTk5ODQ3NDEyMTA5LDE3LjBdLCJtaW4iOlszOC4yNSw2LjI4OTk5OTk2MTg1MzAyNywtMTcuMF0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3Ijo0LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MjQsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3Ijo1LCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6MzYsInR5cGUiOiJTQ0FMQVIifSx7ImJ1ZmZlclZpZXciOjYsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjoyNCwibWF4IjpbLTQ4LjE1MDAwMTUyNTg3ODkwNiwyMS42MTAwMDA2MTAzNTE1NjIsMjkuMjVdLCJtaW4iOlstODcuODQ5OTk4NDc0MTIxMSwyMC45ODk5OTk3NzExMTgxNjQsLTcuMjVdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6NywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjI0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6OCwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjM2LCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3Ijo5LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsIm1heCI6Wy0zMy4xNTAwMDE1MjU4Nzg5MDYsMjcuMzk5OTk5NjE4NTMwMjczLDE3LjVdLCJtaW4iOlstNTIuODQ5OTk4NDc0MTIxMDk0LDIzLjcxNTAwMDE1MjU4Nzg5LC0xNy41XSwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEwLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxMSwiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjYwLCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjoxMiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJtYXgiOlstMTUuMTQ5OTk5NjE4NTMwMjczLDMxLjc4MDAwMDY4NjY0NTUwOCwxOS41XSwibWluIjpbLTM0Ljg0OTk5ODQ3NDEyMTA5NCwyNy43MTUwMDAxNTI1ODc4OSwtMTkuNV0sInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxMywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MTQsImNvbXBvbmVudFR5cGUiOjUxMjMsImNvdW50Ijo2MCwidHlwZSI6IlNDQUxBUiJ9LHsiYnVmZmVyVmlldyI6MTUsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjozMiwibWF4IjpbMi44NDk5OTk5MDQ2MzI1Njg0LDI3LjU5MDAwMDE1MjU4Nzg5LDE4LjVdLCJtaW4iOlstMTYuODUwMDAwMzgxNDY5NzI3LDIzLjcxNTAwMDE1MjU4Nzg5LC0xOC41XSwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjE2LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MzIsInR5cGUiOiJWRUMzIn0seyJidWZmZXJWaWV3IjoxNywiY29tcG9uZW50VHlwZSI6NTEyMywiY291bnQiOjYwLCJ0eXBlIjoiU0NBTEFSIn0seyJidWZmZXJWaWV3IjoxOCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMyLCJtYXgiOlszOC44NDk5OTg0NzQxMjEwOTQsMTUuMjEwMDAwMDM4MTQ2OTczLDE2LjVdLCJtaW4iOlsyNS4xNDk5OTk2MTg1MzAyNzMsMTEuNzE1MDAwMTUyNTg3ODksLTE2LjVdLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MTksImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjozMiwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjIwLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NjAsInR5cGUiOiJTQ0FMQVIifV0sImFzc2V0Ijp7ImV4dHJhcyI6eyJzY3VsdGFfeXVwIjp0cnVlfSwiZ2VuZXJhdG9yIjoic2N1bHRhLWNvcmUgMC40IiwidmVyc2lvbiI6IjIuMCJ9LCJidWZmZXJWaWV3cyI6W3siYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoxOTIsImJ5dGVPZmZzZXQiOjAsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoxOTIsImJ5dGVPZmZzZXQiOjE5MiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjQ4LCJieXRlT2Zmc2V0IjozODQsInRhcmdldCI6MzQ5NjN9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjQzMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjI4OCwiYnl0ZU9mZnNldCI6NzIwLCJ0YXJnZXQiOjM0OTYyfSx7ImJ1ZmZlciI6MCwiYnl0ZUxlbmd0aCI6NzIsImJ5dGVPZmZzZXQiOjEwMDgsInRhcmdldCI6MzQ5NjN9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjEwODAsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjoyODgsImJ5dGVPZmZzZXQiOjEzNjgsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlTGVuZ3RoIjo3MiwiYnl0ZU9mZnNldCI6MTY1NiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MTcyOCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MjExMiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6MjQ5NiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MjYxNiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MzAwMCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6MzM4NCwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6MzUwNCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6Mzg4OCwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6NDI3MiwidGFyZ2V0IjozNDk2M30seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6NDM5MiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjM4NCwiYnl0ZU9mZnNldCI6NDc3NiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVMZW5ndGgiOjEyMCwiYnl0ZU9mZnNldCI6NTE2MCwidGFyZ2V0IjozNDk2M31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjo1MjgwfV0sIm1hdGVyaWFscyI6W3sibmFtZSI6InJnYl8wLjk1XzAuOTNfMC44NiIsInBick1ldGFsbGljUm91Z2huZXNzIjp7ImJhc2VDb2xvckZhY3RvciI6WzAuODkwMDA1NDY5MzIyMjA0NiwwLjg0ODA4ODM4MzY3NDYyMTYsMC43MTA1NjY2Mzk5MDAyMDc1LDEuMF0sIm1ldGFsbGljRmFjdG9yIjowLjAsInJvdWdobmVzc0ZhY3RvciI6MC41fX0seyJuYW1lIjoicmdiXzAuODhfMC44N18wLjgyIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yRmFjdG9yIjpbMC43NDg0MTQyMTg0MjU3NTA3LDAuNzI5MzQ3MTY5Mzk5MjYxNSwwLjYzODI4MzI1MjcxNjA2NDUsMS4wXSwibWV0YWxsaWNGYWN0b3IiOjAuMCwicm91Z2huZXNzRmFjdG9yIjowLjV9fSx7Im5hbWUiOiJyZ2JfMC4yM18wLjI5XzAuMzQiLCJwYnJNZXRhbGxpY1JvdWdobmVzcyI6eyJiYXNlQ29sb3JGYWN0b3IiOlswLjA0MzIzMzYzNjc2NjY3MjEzNCwwLjA2ODM4NDg1NTk4NTY0MTQ4LDAuMDk0NjI5NjM3ODk3MDE0NjIsMS4wXSwibWV0YWxsaWNGYWN0b3IiOjAuMCwicm91Z2huZXNzRmFjdG9yIjowLjV9fV0sIm1lc2hlcyI6W3sibmFtZSI6ImdhYmxlMCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjoxLCJQT1NJVElPTiI6MH0sImluZGljZXMiOjIsIm1hdGVyaWFsIjowLCJtb2RlIjo0fV19LHsibmFtZSI6InBvcnRpY28iLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6NCwiUE9TSVRJT04iOjN9LCJpbmRpY2VzIjo1LCJtYXRlcmlhbCI6MSwibW9kZSI6NH1dfSx7Im5hbWUiOiJyZWFyQ2FwIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JNQUwiOjcsIlBPU0lUSU9OIjo2fSwiaW5kaWNlcyI6OCwibWF0ZXJpYWwiOjIsIm1vZGUiOjR9XX0seyJuYW1lIjoicm9vZjAiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MTAsIlBPU0lUSU9OIjo5fSwiaW5kaWNlcyI6MTEsIm1hdGVyaWFsIjoyLCJtb2RlIjo0fV19LHsibmFtZSI6InJvb2YxIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JNQUwiOjEzLCJQT1NJVElPTiI6MTJ9LCJpbmRpY2VzIjoxNCwibWF0ZXJpYWwiOjIsIm1vZGUiOjR9XX0seyJuYW1lIjoicm9vZjIiLCJwcmltaXRpdmVzIjpbeyJhdHRyaWJ1dGVzIjp7Ik5PUk1BTCI6MTYsIlBPU0lUSU9OIjoxNX0sImluZGljZXMiOjE3LCJtYXRlcmlhbCI6MiwibW9kZSI6NH1dfSx7Im5hbWUiOiJyb29mNCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjoxOSwiUE9TSVRJT04iOjE4fSwiaW5kaWNlcyI6MjAsIm1hdGVyaWFsIjoyLCJtb2RlIjo0fV19XSwibm9kZXMiOlt7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTAifSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTEiLCJzY2FsZSI6WzEuMCwxLjEyNSwxLjEyNV0sInRyYW5zbGF0aW9uIjpbMTguMCwxLjAsLTEuNzc2MzU2ODM5NDAwMjUwNWUtMTRdfSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTIiLCJzY2FsZSI6WzEuMCwxLjA2MjUsMS4wNjI1XSwidHJhbnNsYXRpb24iOlszNi4wLC0xLjUsLTMuNTUyNzEzNjc4ODAwNTAxZS0xNV19LHsibWVzaCI6MCwibmFtZSI6ImdhYmxlMyIsInNjYWxlIjpbMS4zMzMzMzMzNzMwNjk3NjMyLDEuMTI1LDEuMTI1XSwidHJhbnNsYXRpb24iOls3MS4zMzMzMzU4NzY0NjQ4NCwtNy4wLC0zLjU1MjcxMzY3ODgwMDUwMWUtMTVdfSx7Im1lc2giOjAsIm5hbWUiOiJnYWJsZTQiLCJzY2FsZSI6WzAuNjY2NjY2Njg2NTM0ODgxNiwwLjkzNzUsMC45Mzc1XSwidHJhbnNsYXRpb24iOls2MC42NjY2Njc5MzgyMzI0MiwtMTAuNSwtMC4wXX0seyJtZXNoIjoxLCJuYW1lIjoicG9ydGljbyJ9LHsibWVzaCI6MSwibmFtZSI6InJlYXIiLCJzY2FsZSI6WzUuODQ2MTUzNzM2MTE0NTAyLDMzLjg3MDk2Nzg2NDk5MDIzNCwxLjAyOTQxMTc5Mjc1NTEyN10sInRyYW5zbGF0aW9uIjpbLTMxMC42MTUzODY5NjI4OTA2LC0yMTMuMDQ4Mzg1NjIwMTE3MiwxMS4wXX0seyJtZXNoIjoyLCJuYW1lIjoicmVhckNhcCJ9LHsibWVzaCI6MywibmFtZSI6InJvb2YwIn0seyJtZXNoIjo0LCJuYW1lIjoicm9vZjEifSx7Im1lc2giOjUsIm5hbWUiOiJyb29mMiJ9LHsibWVzaCI6NCwibmFtZSI6InJvb2YzIiwic2NhbGUiOlsxLjMwNDU2ODUyOTEyOTAyODMsMS4wLDEuMF0sInRyYW5zbGF0aW9uIjpbNDYuNjE0MjEyMDM2MTMyODEsLTguMCwyLjQ4Njg5OTU3NTE2MDM1MDdlLTE0XX0seyJtZXNoIjo2LCJuYW1lIjoicm9vZjQifSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMCIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsMzguNzA5Njc4NjQ5OTAyMzQ0LDAuOTQxMTc2NDc0MDk0MzkwOV0sInRyYW5zbGF0aW9uIjpbLTE1Ny45MjMwODA0NDQzMzU5NCwtMjQzLjQ4Mzg3MTQ1OTk2MDk0LDEuNzc2MzU2ODM5NDAwMjUwNWUtMTVdfSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMSIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsNDUuMTYxMjg5MjE1MDg3ODksMS4wNTg4MjM1ODU1MTAyNTRdLCJ0cmFuc2xhdGlvbiI6Wy0xMzkuOTIzMDgwNDQ0MzM1OTQsLTI4NC4wNjQ1MTQxNjAxNTYyNSwzLjU1MjcxMzY3ODgwMDUwMWUtMTVdfSx7Im1lc2giOjEsIm5hbWUiOiJ3aW5nMiIsInNjYWxlIjpbMi43NjkyMzA4NDI1OTAzMzIsMzguNzA5Njc4NjQ5OTAyMzQ0LDEuMF0sInRyYW5zbGF0aW9uIjpbLTEyMS45MjMwODA0NDQzMzU5NCwtMjQzLjQ4Mzg3MTQ1OTk2MDk0LDMuNTUyNzEzNjc4ODAwNTAxZS0xNV19LHsibWVzaCI6MSwibmFtZSI6IndpbmczIiwic2NhbGUiOlszLjY5MjMwNzcxMDY0NzU4MywzMi4yNTgwNjQyNzAwMTk1Mywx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'),s=>s.charCodeAt(0)).buffer,sz=new DataView(data).getUint32(12,true),glb=JSON.parse(new TextDecoder().decode(new Uint8Array(data,20,sz)));
@@ -299,8 +379,8 @@ flush();
 const libGroup=new T.Group();let before=scene.children.length;
 library();
 for(let o of scene.children.slice(before))libGroup.add(o);
-libGroup.rotation.y=A;libGroup.scale.y=.97;libGroup.position.set(LX+66*S,topY,LZ+66*C);scene.add(libGroup);
-for(let o of obstacles){let [x,z]=world(o[0],o[1]+66);o[0]=x;o[1]=z;o[4]=C;o[5]=S}
+libGroup.rotation.y=A;libGroup.scale.y=.97;libGroup.position.set(LX+66*S,doorHeight,LZ+66*C-shellBack);scene.add(libGroup);
+for(let o of obstacles){let [x,z]=world(o[0]-shellBack,o[1]+66);o[0]=x;o[1]=z;o[4]=C;o[5]=S}
 // Library forecourt. All measurements here are relative to the original Sculta shell.
 flush();
 const lampMat=paint(0xffefcc,{emissive:0x997434});
@@ -361,7 +441,7 @@ function solidWord(text,x,y,z,h,depth,ink,vertical=false){
 }
 // Plaza, drainage and the road to the lake.
 const deck=D.paving;
-for(let j=0;j<5;j++)for(let i=0;i<20;i++)surface(-48.5+i*5,56.3+j*5,5,5,D.road,tiles,0xe6e5df);
+for(let j=0;j<5;j++)for(let i=0;i<16;i++)surface(SITE.lowX-LX+2.5+i*5,D.roadEnd-22.5+j*5,5,5,D.road,tiles,0xe6e5df);
 for(let i=0;i<12;i++)surface(31+i%4*5,44+Math.floor(i/4)*5,5,5,D.road,tiles,0xaaa9a1);
 for(let i=0;i<10;i++)for(let j=0;j<3;j++){
  let w=(D.deckEnd+28)/10,d=(D.curb-D.foot)/3,q=-28+(i+.5)*w,u=D.foot+(j+.5)*d;
@@ -378,8 +458,8 @@ for(let j=0;j<57;j++){
 for(let s of [-28,29])box(s,.085,63.8,.095,.15,14,0x534e49);
 footing(D.signQ,D.signU+3.24,D.signW+.8,deck,.75);footing(2.1,D.foot,6.58,deck,.78);footing(-15.3,D.foot,4.4,deck,.65);
 // The foundation retains the existing gabled library footprint.
-slab(-.2,topY/2,-7,32,topY,90,0xa59987,granite);
-slab(-11,topY/2,-68,36,topY,38,0x999080,granite);
+slab(-.2,doorHeight/2,-7-shellBack,32,doorHeight,90,0xa59987,granite);
+slab(-11,doorHeight/2,-68-shellBack,36,doorHeight,38,0x999080,granite);
 for(let [q0,q1] of [D.main,D.right]){
  const mid=(q0+q1)/2,w=q1-q0;
  for(let r=0;r<D.runs;r++){
@@ -400,8 +480,17 @@ for(let [q0,q1] of [D.main,D.right]){
  }
  shade(mid,deck,D.foot+.04,w*1.5,1.07);footing(mid,D.foot,w,deck,.58)
 }
-slab(0,topY/2,(38+topU)/2,27,topY,topU-38,0xb2aba4,granite);
-for(let k=-6;k<=6;k++)box(k*2,topY,(38+topU)/2,.016,.008,topU-38,0x696d6b);
+// Independent upper terrace ends at a short stair and the raised threshold.
+slab(0,topY/2,(topU+thresholdStart)/2,27,topY,SITE.upperDepth,0xb2aba4,granite);
+for(let k=-6;k<=6;k++)box(k*2,topY,(topU+thresholdStart)/2,.016,.008,SITE.upperDepth,0x696d6b);
+for(let j=0;j<SITE.thresholdCount;j++){
+ let y=topY+(j+1)*SITE.thresholdRise,u=thresholdStart-(j+.5)*SITE.thresholdTread;
+ slab(0,y/2,u,2*SITE.entranceHalfWidth,y,SITE.thresholdTread,0xb2aba4,granite);
+ slab(0,y-.02,u+.012,2*SITE.entranceHalfWidth,.04,SITE.thresholdTread+.024,0xc5c3bd,granite)
+}
+slab(0,doorHeight/2,(facadeU+thresholdEnd)/2,2*SITE.entranceHalfWidth,doorHeight,thresholdEnd-facadeU,0xb2aba4,granite);
+
+
 for(let i=0;i<D.sideCount;i++){
  let h=deck+(i+1)*D.sideRiser,z=D.foot-(i+.5)*D.sideTread;
  slab(D.sideQ,h/2,z,D.sideWidth,h,D.sideTread,0x777b7e,granite);
@@ -460,8 +549,10 @@ function gable(z,span,y,peak,base,front){
  }
  if(front)slab(0,topY+3.41,z+.87,2*span,.22,.53,0x634e39,granite)
 }
+flush();const beforeEnd=scene.children.length;
 gable(38,15,7.82,.126,3.95,true);gable(26,17.92,19.43,.184,15.66,false);
-block(0,38,31,1.94);
+flush();for(let group of scene.children.slice(beforeEnd)){group.position.z-=shellBack;group.position.y+=doorHeight-topY}
+block(0,facadeU,31,1.94);
 // The low inscription wall and shallow fountain
 const SQ=D.signQ,SU=D.signU,SW=D.signW,SH=D.signH;
 const darkRock=mat(procedural(512,(c,w,h)=>{
@@ -653,7 +744,7 @@ for(let i=0;i<158;i++){
  }
 }
 for(let j=0;j<36;j++){let u=D.foot-j*.45;fringe(-13.15,u,stairY(u),1.18)}
-for(let [q,u,y,h,k] of [[-15,46,4,15,1],[-19,42,0,19,1],[-25,42,0,17,0],[-30,41,0,13,1],[-31,54,0,11,1],[-38,52,0,14,0],[-36,36,0,9,0],[-40,49,0,12,0],[-27,52,0,12,1],[-33,39,0,14,0],[20,46.3,0,13.6,2],[25,46,0,17,1],[30,44,0,14,0],[36,42,0,12,0],[41,42,0,17,1],[26,49,0,11,0],[22,50,0,12,0],[18,48.5,0,13,2],[-29,63,0,10,0],[45,48,0,9,0]])arbor(q,u,y,h,[olive,ever,golden][k]);
+for(let [q,u,y,h,k] of [[-15,46,4,15,1],[-19,42,0,19,1],[-25,42,0,17,0],[-30,41,0,13,1],[-31,54,0,11,1],[-38,52,terrainDelta(LX-38,LZ+52),14,0],[-37,35,0,9,0],[-40,49,terrainDelta(LX-40,LZ+49),12,0],[-27,52,0,12,1],[-33,36.2,0,14,0],[20,46.3,0,13.6,2],[25,46,0,17,1],[30,44,0,14,0],[36,42,0,12,0],[41,42,0,17,1],[26,49,0,11,0],[22,50,0,12,0],[18,48.5,0,13,2],[-29,63,0,10,0],[45,48,0,9,0]])arbor(q,u,y,h,[olive,ever,golden][k]);
 for(let k=0;k<14;k++){
  let x=R(18.6,27.5),z=R(46,52);fringe(x,z,.16,R(2,4))
 }
@@ -678,11 +769,11 @@ for(let i=0;i<18;i++)fringe(-13.12,56.6-i*.91,stairY(56.6-i*.91),1.69);
 for(let j=0;j<4;j++){let u=D.foot-j*period,h=deck+D.perRun*D.riser*(j+1)-.52;
  hedge(2.1,u-.16,h-.51,6.58,.51,.88);
  if(j===0)for(let i=0;i<16;i++)fringe(-1+i*.41,u+.13,deck,.62)}
-for(let i=0;i<40;i++)fringe(-28-i*.4,53.41+sin(i*.31),0,1.55);
+for(let i=0;i<40;i++)fringe(-28-i*.4,53.41+sin(i*.31),terrainDelta(LX-28-i*.4,LZ+53.41+sin(i*.31)),1.55);
 hedge(-25.38,53.28,.13,4.71,1.23,.76);
 hedge(-15.26,56.5,deck,4.34,.81,.82);
 block(-25.3,56.3,4.87,2.93);
-for(let [q,u,y] of [[-17.45,55,.37],[-26.34,45.58,.01],[13.99,55.26,deck],[-36.5,48.6,.07]]){
+for(let [q,u,y] of [[-17.45,55,.37],[-26.34,45.58,.01],[13.99,55.26,deck],[-36.5,48.6,.07+terrainDelta(LX-36.5,LZ+48.6)]]){
  block(q,u,.16,.16);instance(rod,q,1.93+y,u,.127,3.89,.127,0x303b39);
  box(q,3.93+y,u,.155,.143,.96,0x374342);box(q,4.03+y,u+.41,.41,.54,.41,0xfff4d2,0,0,0,lampMat);
  for(let a of [-.21,.21])for(let b of [-.21,.21])box(q+a,4.02+y,u+.41+b,.035,.56,.035,0x3f4743);
@@ -748,10 +839,10 @@ const mirrorCam=cam.clone(),water=mesh(new T.PlaneGeometry(135,175),new T.Shader
  float aerial=smoothstep(5.,32.,cameraPosition.y);vec3 col=mix(base,refl,f*(1.-aerial*.88));col=mix(col,vec3(.19,.42,.32),.26*aerial);
  col+=vec3(.8,.93,1.)*smoothstep(.53,.78,w+rip*.78)*.38;
  gl_FragColor=vec4(col,1.);
- }`}),20,-.39,-64,false);
+ }`}),20,SITE.waterY,-64,false);
 water.rotation.x=-PI/2;
 function reflection(){
- water.visible=false;mirrorCam.position.copy(cam.position);mirrorCam.position.y=-.78-cam.position.y;
+ water.visible=false;mirrorCam.position.copy(cam.position);mirrorCam.position.y=2*SITE.waterY-cam.position.y;
  mirrorCam.rotation.set(-cam.rotation.x,cam.rotation.y,0,'YXZ');
  renderer.setRenderTarget(lakeRT);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);water.visible=true
 }
@@ -768,7 +859,7 @@ const tuft=texture(256,512,(c,w,h)=>{
  }});
 const willowMat=paint(0xffffff,{map:tuft,alphaTest:.36,side:T.DoubleSide}),plane=new T.PlaneGeometry();
 function tree(x,z,h,kind=0,collide=true){
- let [u,v]=local(x,z);if(u>30&&u<81&&v>-49&&v<46)return;
+ let [u,v]=local(x,z);if((x>69&&x<110&&z>-12&&z<20)||(u>30&&u<81&&v>-49&&v<46)||(abs(v)<23&&u> -110&&u<=30))return;
  if(collide)stop(x,z,h*.052,h*.052);
  let leaves=kind===1?autumn:kind===2?greens:pick([greens,greens,dark]),base=new V(x,h*.34,z);
  instance(rod,x,h*.21,z,h*.052,h*.45,h*.052,wood);
@@ -790,7 +881,8 @@ function tree(x,z,h,kind=0,collide=true){
 function bush(x,z,size=1){
  for(let i=0;i<5;i++)instance(stone,x+R(-.55,.55)*size,R(.13,.49)*size,z+R(-.45,.45)*size,size*R(.55,1.28),size*R(.6,1.4),size,pick(greens),i,i)
 }
-const nearWay=(x,z,r)=>min(distSq(trail,x,z),distSq(fork,x,z))<r*r;
+followGround=true;
+const nearWay=(x,z,r)=>min(distSq(trail,x,z),distSq(eastBank,x,z),distSq(fork,x,z))<r*r;
 for(let i=0;i<295;i++){
  let x=R(-122,212),z=R(-225,138);
  if((x>-35&&x<190&&z>13)||(x>-56&&x<168&&z>-184&&z<36)||z>20&&z<83&&abs(x-25)<83||z<-155&&x>71&&x<155)continue;
@@ -801,7 +893,7 @@ for(let i=0;i<70;i++){
 }
 for(let i=0;i<240;i++){
  let x=R(-64,166),z=R(-177,30);if(z>12&&x>-26)continue;
- if(lakeSurface(x,z)||nearWay(x,z,4.4)||x>68&&z<-50||x>=-20&&z>5&&x<73||x>45&&x<112&&z<-25&&z>-100||abs(z+105)<4&&x>10||x>48&&z<-76&&x<89)continue;
+ if((x>69&&x<110&&z>-12&&z<20)||lakeSurface(x,z)||nearWay(x,z,4.4)||x>68&&z<-50||x>=-20&&z>5&&x<73||x>45&&x<112&&z<-25&&z>-100||abs(z+105)<4&&x>10||x>48&&z<-76&&x<89)continue;
  tree(x,z,R(6.4,14),i%9===0?1:i%8===0?2:0,nearWay(x,z,13))
 }
 for(let j=0;j<512;j++){
@@ -811,7 +903,7 @@ for(let j=0;j<512;j++){
  if(j%2===0)bush(x,z,R(.7,2.1));
  for(let i=0;i<3;i++)instance(twig,x+R(-.5,.5),.02,z+R(-.36,.36),.052,R(.45,1.29),.052,0x729537,i,.28)
 }
-for(let [x,z,h,k] of [[-34,-12,9,2],[70,4,8,2],[11,-45,8,2],[41,-63,9,2],[56,-64,7,1],[70,-74,8,1],[76,-78,9,1],[82,-79,8,1],[83,-56,7,1],[92,-56,9,1],[67,-38,8,2],[10,-91,11,1],[16,-95,9,1],[56,-91,8,2],[90,-84,7,2],[79,-105,7,1],[22,-82,7,1],[12,-53,7,1],[25,-131,8,2],[40,-113,6,1]]){
+for(let [x,z,h,k] of [[-34,-12,9,2],[69,5,8,2],[11,-45,8,2],[41,-63,9,2],[56,-64,7,1],[70,-74,8,1],[76,-78,9,1],[82,-79,8,1],[83,-56,7,1],[92,-56,9,1],[67,-38,8,2],[10,-91,11,1],[16,-95,9,1],[56,-91,8,2],[90,-84,7,2],[79,-105,7,1],[22,-82,7,1],[12,-53,7,1],[25,-131,8,2],[40,-113,6,1]]){
  if(!lakeSurface(x,z)&&!nearWay(x,z,1.6))tree(x,z,h,k)}
 for(let i=0;i<12;i++){
  let x=-3+i*6.5;if(x>3&&x<65)continue;tree(x,29,R(6,9),1);
@@ -823,6 +915,7 @@ for(let [x,z,a,b] of [[48,-36,6,8],[4,-18,3,5],[30,-92,4,1.6],[34,-80,3,1.4]]){
  for(let j=0;j<41;j++){let u=j*2.4,r=R(.22,1);bush(x+cos(u)*a*r,z+sin(u)*b*r,R(.8,2.36))}
  if(b>6){tree(x,z,6.5,2,false);tree(x+2,z+3,4.5,0,false)}
 }
+followGround=false;
 for(let n=0;n<25;n++){
  let [x,z]=shorePts[(n*23+6)%510];
  for(let j=0;j<52;j++){
@@ -830,11 +923,12 @@ for(let n=0;n<25;n++){
  let r=R(.22,.78);instance(rod,X,-.35+R(-.02,.03),Z,r,.023,r,pick([0x4a8b52,0x7db646,0xa6bc55,0x568344]),j,R(-.08,.08));
  if(j%10===0){for(let i=0;i<7;i++){let b=i*.898;instance(ball,X+.068*cos(b),-.237,Z+.068*sin(b),.096,.205,.092,i%2?0xffb1cb:0xffe4e5,-b,0,-.68)}instance(ball,X,-.19,Z,.08,.08,.08,0xffb730)}
  }}
+followGround=true;
 for(let j=0;j<=23;j++){
- let x=1+j*2.7;box(x,.25,10.55,.42,.5,.46,0xafaca1);box(x,.52,10.55,.46,.085,.5,0xd2cec1);
- if(j)box(x-1.35,.4,10.55,2.4,.097,.12,0x94999a)
+ let x=1+j*2.7;box(x,.25,SITE.railZ,.42,.5,.46,0xafaca1);box(x,.52,SITE.railZ,.46,.085,.5,0xd2cec1);
+ if(j)box(x-1.35,.4,SITE.railZ,2.4,.097,.12,0x94999a)
 }
-stop(32,10.55,63,.5);
+stop(32,SITE.railZ,63,.5);
 
 
 
@@ -849,8 +943,8 @@ function lamp(x,z){
  instance(newCone,x,4.54,z,.45,.24,.45,0x283c3e,PI/4)
 }
 const newCone=new T.ConeGeometry(.72,1,4);
-for(let [x,z] of [[4,22],[36,22],[65,22],[87,-27],[67,-76],[81,-75],[22,-126],[8,-73],[-36,-25],[-22,20],[48,-74],[4,-57]])lamp(x,z);
-for(let [x,z,ang] of [[8,20,PI],[38,20,PI],[57,20,PI],[86.8,-31,-PI/2],[-1,-46,.35],[11,-83,1.27],[76,-85,1.3]]){
+for(let [x,z] of [[4,22],[36,22],[65,22],[81,-31],[67,-76],[81,-75],[22,-126],[8,-73],[-36,-25],[-22,20],[48,-74],[4,-57]])lamp(x,z);
+for(let [x,z,ang] of [[8,20,PI],[25,20,PI],[57,20,PI],[86.8,-31,-PI/2],[-1,-46,.35],[11,-83,1.27],[76,-85,1.3]]){
  stop(x,z,2.5,.69,ang);
  const b=(u,y,v,w,h,d,col)=>box(x+u*cos(ang)+v*sin(ang),y,z-u*sin(ang)+v*cos(ang),w,h,d,col,ang);
  for(let j=0;j<5;j++)b(0,.48,j*.128-.25,2.45,.069,.109,0xb26d36);
@@ -882,7 +976,7 @@ for(let i=0;i<220;i++){
  let xx=x+R(-.62,.62),zz=z+R(-.48,.48),h=R(.17,.55);instance(twig,xx,h/2,zz,.025,h,.025,0x83a341,j,.33);
  if(j%3===0)instance(bud,xx,h,zz,.12,.073,.11,pick([0xfff1ba,0xffca54,0xfff7fa,0xffb79d]))
  }}
-for(let [x,z,a,name] of [[78,-64,-.82,'中山图书馆 →'],[57,-73,-1.12,'← 九区桥'],[5,-60,PI*.65,'静 湖 →'],[76,-24,-1.6,'← 湖畔步道']]){
+for(let [x,z,a,name] of [[78,-64,-.82,'中山图书馆 →'],[57,-73,-1.12,'← 九区桥'],[5,-60,PI*.65,'静 湖 →'],[86,-20,-1.6,'← 湖畔步道']]){
  box(x,.93,z,.12,1.86,.12,0x42382e,a);box(x,1.68,z,2.38,.56,.11,0x275349,a);words(name,2.12,.44,x+.06*sin(a),1.69,z+.06*cos(a),'#fffae8',a);stop(x,z,.2,.2)
 }
 
@@ -978,6 +1072,7 @@ for(let [x,z,a,name] of [[78,-64,-.82,'中山图书馆 →'],[57,-73,-1.12,'← 
   }
   stop(x,z-1,w+.84,1.06)
  }
+ followGround=false;gradeOffset=highLevel;
  // First hall and the two flights of stone stairs
  block(33,78,50,20,4.12,5,10,33,20);
  for(let s of [-1,1]){
@@ -1017,6 +1112,7 @@ for(let [x,z,a,name] of [[78,-64,-.82,'中山图书馆 →'],[57,-73,-1.12,'← 
  }
  stop(33,50.2,5.48,19.65);
  entry(33,78,20,4.12,true);
+ gradeOffset=baseLevel;
  // Second hall with covered gallery and stair tower
  block(149,49,40,12,.72,5,8,134,10);
  block(133,63,32,11,0,5,7);
@@ -1038,6 +1134,7 @@ for(let [x,z,a,name] of [[78,-64,-.82,'中山图书馆 →'],[57,-73,-1.12,'← 
  for(let i=0;i<=40;i++)box(129+i,20.57,47.79,.11,.12,2.7,steel);
  stairs(134,44,15,4,.5,.18,0,49);
  entry(134,49,10,.72,false);
+ gradeOffset=0;followGround=true;
  // Paths and gardens
  for(let [x,z,h,k] of [[5,27,10,1],[63,27,9,1],[7,39,12,0],[60,40,11,0],[114,39,7,0],[152,37,9,0],[154,24,12,0],[116,23,8,1],[151,45,10,0],[3,49,12,0],[62,51,10,1],[105,46,11,0]])tree(x,z,h,k);
  for(let i=0;i<6;i++){
@@ -1049,8 +1146,10 @@ for(let [x,z,a,name] of [[78,-64,-.82,'中山图书馆 →'],[57,-73,-1.12,'← 
  }
  for(let [x,z] of [[11,32],[55,32],[70,33],[88,31],[102,27],[121,37],[147,37]])lamp(x,z);
  for(let [x,z,w,d] of [[14,27,9,3.5],[52,27,9,3.5],[14,38,9,3],[52,33,9,3],[117,42,14,4],[151,42,14,4],[86,27.4,20,2.8]]){
-  box(x,.19,z,w,.38,d,0x97968c);stop(x,z,w,d);box(x,.41,z,w+.13,.125,d+.12,0xd6cec0);
-  box(x,.58,z,w-.39,.32,d-.42,0x577044);
+  followGround=false;gradeOffset=streetHeight(x,z);
+  const incline=x===86?-Math.atan(SITE.roadRise/(SITE.lowX-SITE.highX)):0;
+  box(x,.19,z,w,.38,d,0x97968c,0,0,incline);stop(x,z,w,d);box(x,.41,z,w+.13,.125,d+.12,0xd6cec0,0,0,incline);
+  box(x,.58,z,w-.39,.32,d-.42,0x577044,0,0,incline);gradeOffset=0;followGround=true;
   for(let j=0;j<w*2;j++){
    let a=x+R(-w*.46,w*.46),b=z+R(-d*.34,d*.34);
    instance(stone,a,.73,b,1.22,R(.61,1.1),1.42,pick(greens),j);
@@ -1069,6 +1168,7 @@ const birds=[];
 for(let i=0;i<10;i++){
  let g=new T.Group();scene.add(g);for(let s of [-1,1]){let wing=new T.Mesh(new T.ConeGeometry(.105,.76,4).translate(0,.38,0),flat(0x3a494f));wing.scale.z=1.7;g.add(wing)}birds.push(g)
 }
+followGround=false;
 const drops=new Float32Array(3*7*54),dropGeo=new T.BufferGeometry();
 dropGeo.setAttribute('position',new T.BufferAttribute(drops,3));
 const spray=new T.Points(dropGeo,new T.PointsMaterial({size:.045,color:0xcdebf2,transparent:true,opacity:.82}));
@@ -1081,14 +1181,17 @@ function sway(t){
  for(let j=0;j<drops.length/3;j++){let u=(t*1.31+j*.618)%1,[x,z]=court(D.signQ+(Math.floor(j/54)-3)*1.53+u*.2*sin(j*15),D.signU+1.36+u*.24*cos(j*9));drops[j*3]=x;drops[j*3+1]=D.paving+.349+u*(1-u)*(2.52+.39*cos(j));drops[j*3+2]=z}
  dropGeo.attributes.position.needsUpdate=true;
  for(let i=0;i<leafSet.count;i++){
- let [x,z]=onTour(i*.618034);obj.position.set(x+1.7*cos(i+t*.56),8-((i*.92+t*.61)%8),z+sin(i+t));obj.scale.set(.6,.18,1.3).multiplyScalar(Math.min(1,obj.position.distanceTo(cam.position)/2.6));obj.rotation.set(t+i,i,t*.72+i);obj.updateMatrix();leafSet.setMatrixAt(i,obj.matrix)
+ let [x,z]=onTour(i*.618034);obj.position.set(x+1.7*cos(i+t*.56),terrainDelta(x,z)+8-((i*.92+t*.61)%8),z+sin(i+t));obj.scale.set(.6,.18,1.3).multiplyScalar(Math.min(1,obj.position.distanceTo(cam.position)/2.6));obj.rotation.set(t+i,i,t*.72+i);obj.updateMatrix();leafSet.setMatrixAt(i,obj.matrix)
  }leafSet.instanceMatrix.needsUpdate=true
 }
 
 
 const coarse=matchMedia('(pointer:coarse)').matches;
 const destinations=[['静湖南岸',31,15,-.56,.066],['图书馆正门',...court(-6.9,73.3),B,.132],['静湖石板路',28,-66.6,3.10,.018],['九区桥',34,-105+1.8*sin(6*.57),3.16,.008],['题字水景',...court(18,65),B-.24,.052],['银杏湖畔',59,-75.7,-.95,.158],['第一教学楼',39,33,PI-.066,.206],['第二教学楼',130,20,PI+.15,.272]];
-function standHeight(x,z){if(z>=42&&x>=10&&x<=56)return clamp((z-42)*.36,0,1.08)+clamp((z-52)*.38,0,3.04);if(z>=44&&abs(x-134)<=7.5)return clamp((z-44)*.36,0,.72);if(x>16&&x<52&&abs(z+105)<4)return .18;return rise(x,z)}
+function standHeight(x,z){if(z>=42&&x>=10&&x<=56)return highLevel+clamp((z-42)*.36,0,1.08)+clamp((z-52)*.38,0,3.04);if(z>=44&&abs(x-134)<=7.5)return baseLevel+clamp((z-44)*.36,0,.72);if(x>13&&x<55){
+ let side=abs(z+105-1.8*sin((x-16)*.19));
+ if(side<1.38)return baseLevel+(.18-baseLevel)*clamp(min(x-14,54-x),0,1)*clamp((1.38-side)*2.4,0,1)
+}return rise(x,z)}
 
 const visited=new Set(),keys=new Set(),player={x:0,z:0,yaw:0,pitch:0};
 let sx=0,sz=0,walk=0,bob=0,frame=0,dirty=true,elapsed=0,dusk=false,stickX=0,stickY=0,msgTimer,helpTimer,drag=null,joystick=null,audioCtx,master,audioOn=false;
@@ -1107,7 +1210,7 @@ function place(i){
  let [,x,z,yaw,pitch]=destinations[i];Object.assign(p,{x,z,yaw,pitch});sx=sz=0;bob=0;dirty=true;area()
 }
 function area(){
- let [fu,fv]=local(p.x,p.z);let label=fu<79&&fu>35&&fv>14&&fv<38?'静湖入口':fu<57&&fu>38&&abs(fv)<14?'图书馆台阶':fu>=56.8&&fu<79&&fv>-29&&fv<=14?'图书馆前广场':p.z>22||p.z>10&&p.x>89?(p.x<64?'第一教学楼前':p.x>109?'第二教学楼前':'教学区林荫道'):p.x>91&&p.z<-40?'图书馆前广场':p.z<-81?'林间水道':p.x>66?'静湖东岸':p.x<2?'静湖西岸':p.z>2?'静湖南岸':'静湖北岸';
+ let [fu,fv]=local(p.x,p.z);let label=fu>=facadeU&&fu<=topU&&abs(fv)<14?(fu<=thresholdStart?'图书馆入口':'图书馆上层平台'):fu<79&&fu>35&&fv>14&&fv<38?'静湖入口':fu<57&&fu>38&&abs(fv)<14?'图书馆台阶':fu>=56.8&&fu<79&&fv>-29&&fv<=14?'图书馆前广场':p.z>=SITE.railZ&&p.z<=19&&p.x<109?(p.x>SITE.highX?'校园主路坡道':'静湖南岸'):p.z>22||p.z>10&&p.x>89?(p.x<64?'第一教学楼前':p.x>109?'第二教学楼前':'教学区林荫道'):p.x>91&&p.z<-40?'图书馆前广场':p.z<-81?'林间水道':p.x>66?'静湖东岸':p.x<2?'静湖西岸':p.z>2?'静湖南岸':'静湖北岸';
  destinations.forEach(([name,x,z],i)=>{if(hypot(x-p.x,z-p.z)<6){
  label=name;if(!visited.has(i)){visited.add(i);if(visited.size>1)pop(visited.size===destinations.length?'八处风景都已到访 · 继续自由漫步':'到访了「'+name+'」');$('total').textContent=visited.size+' / 8'}
  }});$('loc').textContent=label
@@ -1120,8 +1223,8 @@ function allowed(x,z){
  let stoneBridge=x>=10&&x<=49&&abs(bridgeDist(x,z))<1.08,woodBridge=x>15&&x<55&&abs(z+105-1.8*sin((x-16)*.19))<.87;
  if(!stoneBridge&&!woodBridge){
  if(lakeSurface(x,z))return false;
- if(!courtAccess(-v,u)&&!(z>12&&z<46&&x>-5&&x<166)&&!(z>=46&&z<=79&&x>=10&&x<=56)&&!(z>=46&&z<49&&abs(x-134)<=7.5)&&distSq(trail,x,z)>60&&distSq(fork,x,z)>34&&!(x>8&&x<64&&z>10&&z<25))return false;
- if(u>=34&&u<D.foot&&-v>=-41&&-v<47&&!courtAccess(-v,u))return false;
+ if(!courtAccess(-v,u)&&!(z>=SITE.railZ&&z<20&&x>=0&&x<180)&&distSq(eastBank,x,z)>16&&!(z>12&&z<46&&x>-5&&x<166)&&!(z>=46&&z<=79&&x>=10&&x<=56)&&!(z>=46&&z<49&&abs(x-134)<=7.5)&&distSq(trail,x,z)>60&&distSq(fork,x,z)>34&&!(x>8&&x<64&&z>10&&z<25))return false;
+ if(u>=facadeU&&u<D.foot&&-v>=-41&&-v<47&&!courtAccess(-v,u))return false;
  }
 
  for(let [X,Z,w,d,c,s]of obstacles){let u=x-X,v=z-Z;if(abs(u*c-v*s)<w&&abs(u*s+v*c)<d)return false}return true
@@ -1148,17 +1251,21 @@ function move(dt){
  let delta=min(left,dt*3.15/lengthTour);left-=delta;aTour+=delta;[p.x,p.z]=onTour(aTour);
  let [x,z]=onTour(aTour+9/lengthTour),target=atan2(p.x-x,p.z-z)+.11,lookUp=.008;
  for(let [cx,cz,gate,angle] of [[33,36,77,.225],[134,23,49,.275]]){
- let weight=clamp((20-hypot(p.x-cx,p.z-cz))*.065,0,1);weight*=weight*(3-2*weight);
+ let weight=clamp((20-hypot(p.x-cx,p.z-cz))*.065,0,1);weight*=weight*(3-2*weight);if(cx===134)weight*=clamp((p.z-12)/7,0,1);
  if(weight){let diff=atan2(p.x-cx,p.z-gate)-target;diff=atan2(sin(diff),cos(diff));if(cx===134&&p.z<23&&diff>2.65)diff-=TAU;target+=diff*weight;lookUp+=angle*weight}
  }
  let [fu,fv]=local(p.x,p.z);
  if(fu>57&&fu<79&&fv<34&&fv>-27){
    let aq=-fv,wt=clamp(1-abs(aq+7)/22,0,1)*clamp((fu-63)/6,0,1),focus=B+Math.atan2(aq+7,fu-40);
    if(aq>7){wt=clamp((aq-7)/11,0,1)*clamp((fu-61)/4,0,1);focus=B+Math.atan2(aq-D.signQ,fu-D.signU)}
-   let diff=focus-target;target+=wt*atan2(sin(diff),cos(diff));lookUp+=wt*(aq>7?.06:.18)
+   wt*=clamp((75-fu)/7,0,1);let diff=focus-target;target+=wt*atan2(sin(diff),cos(diff));lookUp+=wt*(aq>7?.06:.18)
+ }
+ if(fu<=57&&fu>thresholdStart&&abs(fv)<13){
+   let w=clamp((fu-31)/8,0,1);
+   lookUp+=w*(fv<0?.15:-.29);
  }
  if(!drag&&elapsed>freeLook){
-  p.yaw+=atan2(sin(target-p.yaw),cos(target-p.yaw))*(1-Math.exp(-dt*2.1));
+  p.yaw+=clamp(atan2(sin(target-p.yaw),cos(target-p.yaw))*(1-Math.exp(-dt*2.1)),-2.05*dt,2.05*dt);
   p.pitch+=(lookUp-p.pitch)*(1-Math.exp(-dt*2.2))
  }
  let old=walk;walk+=dt*9.57;bob=.014;dirty=true;area();
@@ -1208,13 +1315,13 @@ function drawMap(){
  function line(pts,w,col){c.strokeStyle=col;c.lineWidth=w;c.beginPath();for(let v of pts)c.lineTo(v.x,v.z);c.stroke()}
  c.fillStyle='#68a6a9';c.beginPath();for(let [x,z] of shorePts)c.lineTo(x,z);c.fill();
  c.fillStyle='#6b935f';c.beginPath();c.ellipse(48,-36,6,8,0,0,TAU);c.fill();
- c.save();c.translate(LX,LZ);c.rotate(-A);c.fillStyle='#a5947c';c.fillRect(-52,-17,90,34);c.fillRect(-87,-28,38,35);c.fillStyle='#efe7d7';c.fillRect(38,-29,34,57);c.fillStyle='#8c8c82';for(let i=40;i<=56;i+=2){c.fillRect(i,-13,1,8);c.fillRect(i,1,1,12)}c.fillStyle='#67834d';c.fillRect(40,-5,16,6);c.fillStyle='#71523c';c.fillRect(54,-27,2,12);c.restore();
- c.fillStyle='#fff';c.textAlign='center';c.font='8px Microsoft YaHei';c.fillText('中山',113,-121);c.fillText('图书馆',115,-111);c.font='10px KaiTi';c.fillText('静 湖',21,-13);
+ c.save();c.translate(LX,LZ);c.rotate(-A);c.fillStyle='#a5947c';c.fillRect(-52-shellBack,-17,90,34);c.fillRect(-87-shellBack,-28,38,35);c.fillStyle='#efe7d7';c.fillRect(D.foot,-29,D.curb-D.foot,57);c.fillRect(facadeU,-13,D.foot-facadeU,26);c.fillStyle='#8c8c82';for(let i=40;i<=56;i+=2){c.fillRect(i,-13,1,8);c.fillRect(i,1,1,12)}c.fillStyle='#67834d';c.fillRect(40,-5,16,6);c.fillStyle='#71523c';c.fillRect(54,-27,2,12);c.restore();
+ c.fillStyle='#fff';c.textAlign='center';c.font='8px Microsoft YaHei';c.fillText('中山',LX,LZ-shellBack-22);c.fillText('图书馆',LX,LZ-shellBack-12);c.font='10px KaiTi';c.fillText('静 湖',21,-13);
  c.fillStyle='#f8f1de';c.fillRect(8,19,51,60);c.fillRect(119,17,32,42);
- c.fillStyle='#927e69';c.fillRect(5,77,57,21);c.fillRect(-6,62,12,34);c.fillRect(61,62,12,34);c.fillRect(128,49,42,20);c.fillRect(110,49,12,22);c.fillRect(116,61,28,11);
- c.font='bold 9px Microsoft YaHei';c.fillStyle='#fff';c.fillText('第一教学楼',33,91);c.fillText('第二教学楼',147,63);
- line(curve([[3,15],[31,15],[64,15]]).getPoints(35),6,'#faf6e8');
- line(fork,4,'#faf6e8');line(trail,5,'#fef9ed');line(curve([[16,-105],[25,-103],[40,-107],[58,-104]]).getPoints(35),3,'#b28b59');
+ c.fillStyle='#927e69';c.fillRect(8,68,50,20);c.fillRect(-3.3,50,11,24);c.fillRect(58.3,50,11,24);c.fillRect(129,43,40,12);c.fillRect(110,47,12,10);c.fillRect(117,57.5,32,11);c.fillRect(152.5,56,17,24);
+ c.font='bold 9px Microsoft YaHei';c.fillStyle='#fff';c.fillText('第一教学楼',33,82);c.fillText('第二教学楼',146,53);
+ line(curve([[3,roadZ],[64,roadZ],[108,roadZ],[184,roadZ]]).getPoints(45),SITE.roadWidth,'#faf6e8');
+ line(eastBank,4,'#faf6e8');line(fork,4,'#faf6e8');line(trail,5,'#fef9ed');line(curve([[16,-105],[25,-103],[40,-107],[58,-104]]).getPoints(35),3,'#b28b59');
  c.fillStyle='#325348';c.font='9px Microsoft YaHei';c.fillText('北 ↑',-90,-185);
  c.lineWidth=1;c.setLineDash([3,3]);line(trail,1,'#b0a184');c.setLineDash([]);
 
