@@ -125,8 +125,17 @@ const renderer=new T.WebGLRenderer({antialias:!!quality.aa,powerPreference:'high
 document.body.prepend(renderer.domElement);
 const canvas=renderer.domElement,scene=new T.Scene(),cam=new T.PerspectiveCamera(57,1,.06,530);
 cam.rotation.order="YXZ";
-const hemi=new T.HemisphereLight(0xfffaff,0xb4b59a,1.7),sun=new T.DirectionalLight(0xffebc6,2.05);
-scene.add(sun,hemi,sun.target);sun.target.position.set(54,0,-65);sun.position.set(58,84,39);
+// CC0 Greg Zaal · https://polyhaven.com/a/kloofendal_48d_partly_cloudy
+// RGBE 1K MD5 ee096fe9e26ce29d8f110b5ba0579011. Offline SH9 integration,
+// clipped solar disc (separate direct sun), rotated to the two solar bearings.
+const lightRig={
+ day:{sh:[1.128379,1.128379,1.196082,0.322785,0.555546,0.854283,0.157901,0.22316,0.294571,-0.112609,-0.200955,-0.295443,-0.310076,-0.325932,-0.358997,0.26063,0.283363,0.316506,-0.059451,-0.021137,-0.014553,-0.163901,-0.179043,-0.205593,-0.156314,-0.103782,-0.077971],probe:0.74,fill:0.64,sky:0xe4efff,bounce:0xf6dec0,sun:0xffecd2,power:2.46,position:[-82,201,81],exposure:.91},
+ dusk:{sh:[1.128379,1.128379,1.196082,0.322785,0.555546,0.854283,0.104228,0.131646,0.162468,-0.163554,-0.269912,-0.384269,-0.385124,-0.408341,-0.451413,0.125517,0.140656,0.159001,-0.164522,-0.136997,-0.144633,-0.136439,-0.152135,-0.166232,-0.095651,-0.036891,-0.00287],probe:0.43,fill:0.66,sky:0xffddcb,bounce:0xe3b697,sun:0xffb26f,power:2.04,position:[-128,69,20],exposure:.99}
+};
+const hemi=new T.HemisphereLight(),sun=new T.DirectionalLight(),ambientHDR=new T.LightProbe();
+scene.add(ambientHDR);
+renderer.toneMapping=T.ACESFilmicToneMapping;
+scene.add(sun,hemi,sun.target);sun.target.position.set(54,0,-65);
 renderer.shadowMap.enabled=!!quality.shadow;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 sun.castShadow=true;
 Object.assign(sun.shadow.camera,{left:-150,right:150,top:150,bottom:-150,near:1,far:510});
@@ -1011,9 +1020,9 @@ const glsl=`
 float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 `,vert=`varying vec3 wp;void main(){wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`;
-const U={clock:{value:0},gold:{value:0},ref:{value:null},res:{value:new T.Vector2()}};
+const U={solar:{value:new V()},clock:{value:0},gold:{value:0},ref:{value:null},res:{value:new T.Vector2()}};
 const sky=mesh(new T.SphereGeometry(390,40,18),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:U,vertexShader:vert,fragmentShader:glsl+`
- varying vec3 wp;uniform float gold,clock;
+ varying vec3 wp;uniform float gold,clock;uniform vec3 solar;
  void main(){
  vec3 d=normalize(wp-cameraPosition);
  float h=max(.0,d.y),a=pow(h,.66);
@@ -1021,7 +1030,7 @@ const sky=mesh(new T.SphereGeometry(390,40,18),new T.ShaderMaterial({side:T.Back
  vec2 p=d.xz/(.055+h)*2.+clock*.002;
  float n=.53*noise(p)+.26*noise(p*2.2)+.13*noise(p*5.)+.08*noise(p*10.);
  col=mix(col,mix(vec3(1.),vec3(1.,.89,.73),gold),smoothstep(.47,.73,n)*smoothstep(.03,.25,h)*.91);
- float sun=clamp(dot(d,normalize(vec3(.1,.31,-1.))),.0,1.);
+ float sun=clamp(dot(d,solar),.0,1.);
  gl_FragColor=vec4(col+vec3(.18,.14,.09)*pow(sun,22.)+pow(sun,1300.),1.);
  }`}),0,0,0,false);
 sky.renderOrder=-2;
@@ -1490,8 +1499,13 @@ function move(dt){
 }
 function pose(){if(flying){let radius=airDist*cos(tilt);cam.position.set(59+radius*sin(orbit),airDist*sin(tilt),-25+radius*cos(orbit));cam.rotation.set(-tilt,orbit,0,"YXZ");return}cam.position.set(p.x,1.67+standHeight(p.x,p.z)+sin(walk*2)*bob,p.z);cam.rotation.set(p.pitch,p.yaw,0,'YXZ')}
 function light(){
- U.gold.value=dusk?1:0;hemi.color.set(dusk?0xffdecd:0xfffaff);hemi.intensity=dusk?1.22:1.7;
- sun.position.set(dusk?-128:-82,dusk?78:180,dusk?20:81);sun.color.set(dusk?0xffa757:0xffebc6);
+ const rig=dusk?lightRig.dusk:lightRig.day;
+ U.gold.value=dusk?1:0;
+ ambientHDR.sh.fromArray(rig.sh);ambientHDR.intensity=rig.probe;
+ hemi.color.set(rig.sky);hemi.groundColor.set(rig.bounce);hemi.intensity=rig.fill;
+ sun.position.fromArray(rig.position);sun.color.set(rig.sun);sun.intensity=rig.power;
+ U.solar.value.subVectors(sun.position,sun.target.position).normalize();
+ renderer.toneMappingExposure=rig.exposure;
  scene.fog.color.set(dusk?0xffd7b2:0xe6f4ef);glass.emissive.set(dusk?0x854e21:0);lampMat.emissive.set(dusk?0xffad49:0x997434);
  renderer.shadowMap.needsUpdate=true;lastMirror=-1;dirty=true;$('time').classList.toggle('on',dusk)
 }
