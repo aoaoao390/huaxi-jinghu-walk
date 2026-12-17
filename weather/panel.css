@@ -1,0 +1,27 @@
+#weatherPanel {
+  position:fixed;inset:calc(5.6% + 56px) 3.2% auto auto;margin:0;
+  width:min(352px,94vw);max-height:calc(94dvh - 66px);padding:16px 19px;
+  border-radius:22px;border:1px solid #ffffff45;box-shadow:0 18px 52px #051b2240;
+  background:#132e32e8;backdrop-filter:blur(18px);color:#eef7f2;
+  touch-action:pan-y;overflow:auto;font-size:14px;
+}
+#weatherPanel::backdrop {background:transparent}
+#weatherPanel header,#weatherPanel footer,#weatherPanel label {display:flex;align-items:center;justify-content:space-between}
+#weatherPanel header {font-size:19px;font-weight:bold;letter-spacing:.12em}
+#weatherPanel header button {width:32px;height:32px}
+#weatherPanel section {display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:14px 0}
+#weatherPanel section button {flex-direction:column;padding:11px 0;border-radius:13px;background:#ffffff12;font-size:13px}
+#weatherPanel section button:hover,#weatherPanel footer button:hover {background:#ffffff29}
+#weatherPanel button[aria-pressed=true] {background:#d4eee1!important;color:#123831}
+#weatherPanel label {height:37px;font-size:13px}
+#weatherPanel label input {width:46%;accent-color:#a8dfca;touch-action:none;margin-left:auto}
+#weatherPanel output {width:62px;text-align:right;color:#b7e8d6;font-variant-numeric:tabular-nums}
+#weatherPanel footer {border-top:1px solid #ffffff26;margin-top:9px;padding:14px 0}
+#weatherPanel footer div {display:flex;gap:4px;background:#071c234c;border-radius:10px;padding:3px}
+#weatherPanel footer button {border-radius:8px;width:52px;min-height:31px}
+#weatherPanel small {color:#b7cdce}
+@media(max-width:600px),(max-height:560px){
+  #weatherPanel {inset:0;margin:auto;max-height:92dvh}
+}
+@media(max-width:600px) and (min-width:496px){nav{top:91px}}
+@media(max-width:360px){nav{right:2%;gap:2px}nav button,#auto,nav button:last-child{width:10.8vw;padding:0}}
