@@ -2182,7 +2182,8 @@ function toggle(){
 }
 $('guide').onclick=$('where').onclick=$('close').onclick=toggle;$('panel').onclick=e=>{if(e.target===$('panel'))toggle()};
 function bird(){
- if(!audioOn||weather.rain>.1)return;let t=audioCtx.currentTime;
+ // Keep the repeated pitched chirps for ambience-only listening.
+ if(!audioOn||!mixActive||weather.rain>.1||(!piano.paused&&$('musicLevel').valueAsNumber))return;let t=audioCtx.currentTime;
  for(let j=0;j<3;j++){
  let osc=audioCtx.createOscillator(),g=audioCtx.createGain(),s=t+j*.165;
  osc.frequency.setValueAtTime(2100+j*130,s);osc.frequency.exponentialRampToValueAtTime(3360,s+.063);osc.frequency.linearRampToValueAtTime(2500,s+.122);
@@ -2194,6 +2195,27 @@ function stepSound(){
 }
 const mixPanel=$('mixPanel'),piano=$('piano'),mixKey='huaxi.mix.v1'
 let musicBus,muted=false,starting=false
+// Only the foreground game plays sound. Also arbitrate between visible windows
+// in browsers that don't report hidden/blur when switching tabs.
+let mixActive=false,mixChannel,lastClaim=0
+function pauseMix(){
+ if(!mixActive)return
+ mixActive=false
+ piano.pause()
+ if(audioCtx)audioCtx.suspend().catch(()=>{})
+}
+try{
+ mixChannel=new BroadcastChannel('huaxi.game.audio')
+ mixChannel.onmessage=event=>{if(event.data>lastClaim)pauseMix()}
+}catch{}
+function resumeMix(){
+ if(audioCtx&&!document.hidden&&document.hasFocus())startAudio()
+}
+addEventListener('blur',pauseMix)
+addEventListener('pagehide',pauseMix)
+addEventListener('focus',resumeMix)
+addEventListener('pageshow',resumeMix)
+document.addEventListener('visibilitychange',()=>document.hidden?pauseMix():resumeMix())
 const channels=['music','ambient']
 try{
  const pref=JSON.parse(localStorage.getItem(mixKey)||'{}')
@@ -2218,7 +2240,12 @@ function mixLevels(save=false){
  $('mixMute').setAttribute('aria-pressed',String(muted))
 }
 function startAudio(){
- if(muted||(!$('musicLevel').valueAsNumber&&!$('ambientLevel').valueAsNumber))return
+ if(document.hidden||muted||(!$('musicLevel').valueAsNumber&&!$('ambientLevel').valueAsNumber))return
+ if(!mixActive){
+  mixActive=true
+  lastClaim=performance.timeOrigin+performance.now()
+  mixChannel?.postMessage(lastClaim)
+ }
  if(!audioCtx){audioCtx=new AudioContext();master=audioCtx.createGain();master.gain.value=0;master.connect(audioCtx.destination);
  noiseBuffer=audioCtx.createBuffer(1,audioCtx.sampleRate*3,audioCtx.sampleRate);let d=noiseBuffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=2*Math.random()-1;
  let n=audioCtx.createBufferSource(),f=audioCtx.createBiquadFilter(),g=audioCtx.createGain();n.buffer=noiseBuffer;n.loop=true;f.frequency.value=720;g.gain.value=.081;n.connect(f).connect(g).connect(master);n.start();weather.connect(audioCtx,master,noiseBuffer);setInterval(bird,7400);
@@ -2231,7 +2258,7 @@ function startAudio(){
  if(piano.paused&&!piano.error&&!starting&&$('musicLevel').valueAsNumber){
   starting=true
   piano.play().catch(e=>{
-   if(e.name!=='NotAllowedError')$('trackName').textContent='音乐加载失败，环境音效仍可用'
+   if(e.name!=='NotAllowedError'&&e.name!=='AbortError')$('trackName').textContent='音乐加载失败，环境音效仍可用'
   }).finally(()=>{starting=false})
  }
 }
