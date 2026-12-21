@@ -12,14 +12,8 @@ export async function createController(host,path,factory=loadModel){
  let reseat=true
  return {
    actor,config,camera,
-   speed(p,run=false){
-     const stride=terrainFactor(p.x,p.z)
-     const base=actor.speed*(.19+.81*stride)
-     if(!run||stride<1)return base
-     // Ease back to the calibrated stair gait before reaching either landing.
-     const near=Math.min(terrainFactor(p.x,p.z-1.05),terrainFactor(p.x,p.z+1.05))
-     const f=Math.max(0,Math.min(1,(near-.44)/.56))
-     return base+(config.runSpeed-base)*f*f*(3-2*f)
+   speed(p){
+     return actor.speed*(.19+.81*terrainFactor(p.x,p.z))
    },
    step(p,dt,time,move,visible,reset){
      const x=p.x,z=p.z
@@ -27,7 +21,7 @@ export async function createController(host,path,factory=loadModel){
      actor.root.visible=visible
      if(!visible){reseat=true;return}
      const y=standHeight(p.x,p.z)
-     const snap=reset||reseat||Math.hypot(p.x-actor.st.x,p.z-actor.st.z)>.55
+     const snap=reset||reseat||Math.hypot(x-actor.st.x,z-actor.st.z)>.55
      camera.track(y,snap,dt)
      reseat=false
      const delta=Math.max(.00001,dt)

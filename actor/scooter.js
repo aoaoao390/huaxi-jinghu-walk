@@ -1,7 +1,7 @@
 import {mergeGeometries} from './BufferGeometryUtils.js'
 const T=globalThis.THREE,{sin,cos,PI,hypot}=Math,{clamp}=T.MathUtils
 const vec=(...p)=>new T.Vector3(...p),quat=()=>new T.Quaternion()
-const wheelRadius=.222,axle=.517,seatZ=-.191,gripZ=.208,gripY=1.018
+const wheelRadius=.222,axle=.517,front=.586,seatZ=-.191,gripZ=.208,gripY=1.018
 // Positive Z is the rider's forward direction. Units are metres.
 function buildScooter(){
  const root=new T.Group(),frame=new T.Group(),wheels=[]
@@ -37,20 +37,30 @@ function buildScooter(){
   const m=new T.Mesh(new T.SphereGeometry(1,20,10),new T.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.15}))
   m.scale.set(w,h,d);m.position.set(x,y,z);frame.add(m)
  }
- for(const s of [-1,1]){
-  const wheel=new T.Group()
-  wheel.position.set(0,wheelRadius,s*axle);wheels.push(wheel);frame.add(wheel)
-  add(new T.TorusGeometry(.178,.044,12,36),rubber,0,0,0,0,PI/2)
-  add(new T.TorusGeometry(.141,.012,8,36),steel,0,0,0,0,PI/2)
-  add(new T.CylinderGeometry(.072,.072,.115,24),graphite,0,0,0,0,0,PI/2)
-  for(let i=0;i<6;i++){
-   const a=i*PI/3
-   bar([0,0,0],[0,.14*cos(a),.14*sin(a)],.012,graphite)
+ // The round tyre, rim and motor housing have no directional tread. Batch
+ // them with the frame so their silhouette never resamples at wheel speed.
+ // Rotate just three low-contrast hub inserts on each side of each wheel.
+ const hub=0x273543
+ const insert=new T.MeshStandardMaterial({color:0x7795ac,roughness:paint.roughness,metalness:paint.metalness})
+ const detail=insert.color.clone(),base=new T.Color(hub)
+ const insertGeometry=new T.RingGeometry(.072,.127,14,1,0,.49)
+ const inserts=[]
+ for(const sign of [-1,1]){
+  for(let i=0;i<3;i++){
+   inserts.push(insertGeometry.clone().rotateZ(i*2*PI/3).rotateY(sign*PI/2).translate(sign*.032,0,0))
   }
-  for(const t of [-1,1])add(new T.TorusGeometry(.169,.003,5,32),cyan,.043*t,0,0,0,PI/2)
-  batch(wheel)
-  const guard=new T.TorusGeometry(.242,.016,8,32,PI*.8).rotateZ(.1*PI).scale(1,1,3.75)
-  add(guard,s>0?blue:rubber,0,wheelRadius,s*axle,0,PI/2)
+ }
+ const spinner=mergeGeometries(inserts)
+ for(const s of [-1,1]){
+  const z=s>0?front:-axle
+  const wheel=new T.Mesh(spinner,insert)
+  wheel.position.set(0,wheelRadius,z);wheels.push(wheel);frame.add(wheel)
+  add(new T.TorusGeometry(.178,.044,16,64),rubber,0,wheelRadius,z,0,PI/2)
+  add(new T.TorusGeometry(.14,.012,10,64),steel,0,wheelRadius,z,0,PI/2)
+  add(new T.CylinderGeometry(.136,.136,.060,48),hub,0,wheelRadius,z,0,0,PI/2)
+  add(new T.CylinderGeometry(.067,.067,.115,32),graphite,0,wheelRadius,z,0,0,PI/2)
+  const guard=new T.TorusGeometry(.246,.016,10,40,PI*.8).rotateZ(.1*PI).scale(1,1,3.75)
+  add(guard,s>0?blue:rubber,0,wheelRadius,z,0,PI/2)
  }
  // Step-through battery deck, moulded panels, saddle and rear light.
  box(0,.163,.056,.304,.096,.615,deep)
@@ -68,8 +78,8 @@ function buildScooter(){
   bar([s*.081,.22,-axle],[s*.081,.255,-.135],.028,graphite)
   bar([s*.094,.228,-axle],[s*.117,.56,-.352],.02,steel)
   bar([s*.129,.622,-.434],[s*.129,.685,-.628],.015,steel)
-  bar([s*.07,.218,axle],[s*.07,.524,.425],.021,steel)
-  bar([s*.07,.323,.484],[s*.07,.545,.416],.029,deep)
+  bar([s*.07,.222,front],[s*.07,.525,.383],.021,steel)
+  bar([s*.07,.323,.518],[s*.07,.545,.370],.029,deep)
   bar([s*.154,.48,-.333],[s*.154,.438,-.238],.01,white)
   bar([s*.154,.438,-.238],[s*.154,.51,-.264],.01,white)
   bar([s*.154,.51,-.264],[s*.154,.472,-.174],.01,white)
@@ -77,9 +87,10 @@ function buildScooter(){
  }
  bar([-.13,.685,-.628],[.13,.685,-.628],.016,steel)
  // Steering column, running light, mirror stalks, black grips and wire basket.
- bar([0,.205,.24],[0,.56,.411],.067,blue)
- oval(0,.54,.38,.133,.318,.08,blue,-.15)
- oval(0,.611,.431,.1,.211,.04,deep,-.15)
+ bar([0,.205,.236],[0,.56,.318],.058,blue)
+ oval(0,.54,.323,.133,.318,.06,blue,.115)
+ oval(0,.611,.37,.1,.211,.04,deep,.115)
+ bar([0,.615,.36],[0,.65,.478],.021,graphite)
  bar([0,.735,.35],[0,1.016,.305],.03,graphite)
  oval(0,1.017,.31,.15,.083,.09,blue)
  oval(0,1.039,.248,.09,.046,.045,rubber)
@@ -116,7 +127,17 @@ function buildScooter(){
  badge.position.set(0,.725,.702);frame.add(badge)
  const shadow=new T.Mesh(new T.CircleGeometry(1,24),new T.MeshBasicMaterial({color:0x132131,transparent:true,opacity:.3,depthWrite:false}))
  shadow.rotation.x=-PI/2;shadow.position.y=.014;shadow.scale.set(.305,.8,1);frame.add(shadow)
- return {root,frame,wheels}
+ let contrast=1
+ function roll(distance,dt){
+  const angle=distance/wheelRadius
+  // Reduce contrast near the sampling limit (three details per revolution).
+  // No history buffer or duplicate wheel; keep the physical roll angle.
+  const target=1-T.MathUtils.smoothstep(Math.abs(angle),.24,PI/3)
+  contrast+=(target-contrast)*(1-Math.exp(-dt*15))
+  insert.color.copy(base).lerp(detail,contrast)
+  for(const w of wheels)w.rotation.x=(w.rotation.x+angle)%(2*PI)
+ }
+ return {root,frame,roll}
 }
 
 
@@ -164,21 +185,26 @@ function mountPose(actor){
 
 export function createScooter(host,actor){
  const {scene,standHeight:floor,allowed,terrainFactor,spawn}=host
- const {root,frame,wheels}=buildScooter()
+ const {root,frame,roll}=buildScooter()
  scene.add(root)
  const [homeX,homeZ]=spawn
  let velocity=0,parked=0,restore=null,heading=0,steer=0
  function park(x,z,yaw){
   heading=yaw;velocity=parked=steer=0
+  roll(0,1)
   root.position.set(x,floor(x,z),z);root.rotation.y=yaw
-  frame.rotation.x=Math.atan2(floor(x-sin(yaw)*axle,z-cos(yaw)*axle)-floor(x+sin(yaw)*axle,z+cos(yaw)*axle),2*axle)
+  frame.rotation.x=slope(x,z,yaw)
+ }
+ function slope(x,z,h){
+  const dx=sin(h),dz=cos(h)
+  return Math.atan2(floor(x-dx*axle,z-dz*axle)-floor(x+dx*front,z+dz*front),front+axle)
  }
  park(homeX,homeZ,0)
  const distance=p=>hypot(p.x-root.position.x,p.z-root.position.z)
  function safe(x,z,h){
   if(!allowed(x,z)||terrainFactor(x,z)<1)return false
   const y=floor(x,z),dx=sin(h),dz=cos(h)
-  for(const d of [-.71,0,.71]){
+  for(const d of [-.74,0,front+wheelRadius]){
    const X=x+dx*d,Z=z+dz*d
    if(!allowed(X,Z)||!allowed(X+.205*dz,Z-.205*dx)||!allowed(X-.205*dz,Z+.205*dx)||
       Math.abs(floor(X,Z)-y)>.165||terrainFactor(X,Z)<1)return false
@@ -200,9 +226,8 @@ export function createScooter(host,actor){
    p.x=x;p.z=z;moved+=travel/n
   }
   root.position.set(p.x,floor(p.x,p.z),p.z);root.rotation.y=heading
-  const dx=sin(heading)*axle,dz=cos(heading)*axle
-  frame.rotation.x+=(Math.atan2(floor(p.x-dx,p.z-dz)-floor(p.x+dx,p.z+dz),2*axle)-frame.rotation.x)*(1-Math.exp(-dt*18))
-  for(const w of wheels)w.rotation.x+=moved/wheelRadius
+  frame.rotation.x+=(slope(p.x,p.z,heading)-frame.rotation.x)*(1-Math.exp(-dt*18))
+  roll(moved,dt)
   return heading-PI
  }
  return {

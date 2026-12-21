@@ -103,7 +103,9 @@ export async function loadModel(renderer,camera,surface,config,weather){
    let mix=st.mix=T.MathUtils.clamp(requested+(offset+delta)*decay,0,1)
    if(stride<1||Math.abs(mix-requested)<.0002){st.mix=mix=requested;st.pace=0}
    const running=mix*st.mvS
-   const travel=speed/(.19+.81*stride)
+   // Keep the mocap cadence from accelerating 2.46x at the new world sprint speed.
+   // Only extend the cadence above the original jog; preserve regular walking.
+   const travel=Math.min(speed/(.19+.81*stride),stride<1?config.speed*1.35:config.runSpeed*1.44)
    let frequency=travel/T.MathUtils.lerp(walkLength,runLength,mix)
    if(st.mvS<.999)frequency=Math.max(frequency,.54/clip.duration*T.MathUtils.smoothstep(speed,0,.34))
    if(st.mvS===0){walk.time=run.time=0;frequency=0}
