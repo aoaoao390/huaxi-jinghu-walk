@@ -2,10 +2,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#9ac5d7;color:white;font:14px "Microsoft YaHei",sans-serif;user-select:none;touch-action:none;overflow:hidden}body>canvas,#ui,#fade{position:fixed;inset:0}body>canvas{cursor:grab}body>canvas:active{cursor:grabbing}
 #ui{pointer-events:none;background:linear-gradient(180deg,#0c30403d,transparent 20%,transparent 74%,#10272554)}
-#logo{position:absolute;left:3.1%;top:4.8%;text-shadow:0 1px 10px #132f4366}
-h1{font:normal clamp(40px,4.4vw,74px)/1 STXingkai,STKaiti,KaiTi,serif;letter-spacing:.055em;margin:0;display:flex;align-items:center}
-h1 i{font:16px/1.02 KaiTi,serif;letter-spacing:0;writing-mode:vertical-rl;border-radius:3px;background:#b84932;border:1px solid #fff9;padding:4px 2px;text-shadow:none;margin-left:9px;transform:rotate(4deg)}
-#sub{margin:10px 0 0 5px;font-size:13px;letter-spacing:.24em;font-weight:500}
+#logo{position:absolute;left:3.1%;top:5.6%;margin:0;font-size:13px;line-height:44px;letter-spacing:.24em;font-weight:500;text-shadow:0 1px 6px #132f43aa;white-space:nowrap}
 button{cursor:pointer;pointer-events:auto;color:inherit;background:none;border:none;font:inherit;transition:background .2s,transform .2s;padding:0;display:flex;align-items:center;justify-content:center;gap:7px}
 button:hover{transform:translateY(-2px)}svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;width:21px;height:21px}
 .glass,nav button,#help,#where{background:rgba(17,42,44,.53);border:1px solid #ffffff52;backdrop-filter:blur(14px);box-shadow:0 3px 18px #162b3010}
@@ -34,11 +31,10 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 @media(max-width:899px) and (min-width:601px){nav span{display:none}nav button:last-child,#auto{padding:0;width:44px}nav{gap:6px}}
 @media(max-width:421px){#ui nav{left:3%;right:3%;justify-content:space-between;gap:0}#ui nav button{padding:0;width:min(35px,9.8vw);height:min(35px,9.8vw)}}
 @media(max-width:1080px){#help{bottom:15%}}@media(pointer:coarse){#stick{display:block}#where{bottom:6%;left:auto;right:5%}#help{bottom:24%}#info{bottom:calc(6% + 59px);right:5%}}
-@media(max-width:700px),(max-height:500px){#logo{top:20px;left:18px}h1{font-size:34px}h1 i{font-size:11px}#sub{font-size:10px;letter-spacing:.1em}nav{top:18px;gap:5px}nav button{width:35px;height:35px}nav button:last-child,#auto{padding:0 8px}nav span{display:none}#help{font-size:11px;padding:8px 12px;gap:6px}#where{height:38px;font-size:12px}}
-@media(max-width:430px){nav{top:92px}#logo{top:18px}}
+@media(max-width:700px),(max-height:500px){#logo{top:18px;left:18px;font-size:12px;line-height:35px;letter-spacing:.1em}nav{top:18px;gap:5px}nav button{width:35px;height:35px}nav button:last-child,#auto{padding:0 8px}nav span{display:none}#help{font-size:11px;padding:8px 12px;gap:6px}#where{height:38px;font-size:12px}}
 #card{touch-action:pan-y}
 @media(pointer:coarse){#stick,#knob,body>canvas{touch-action:none}#card{max-height:93dvh}}
-@media(max-width:570px){nav{top:91px}#popup{top:26%}}
+@media(max-width:600px){#logo{line-height:18px}nav{top:49px}#popup{top:26%}}
 @media(max-height:530px) and (min-width:550px){
 #card{width:720px;max-width:96vw;display:grid;grid-template-columns:minmax(0,1fr) 49%;gap:6px 18px;padding:16px}
 #map{grid-area:1/1/5/2;margin:0;align-self:center;max-height:80dvh;object-fit:contain}
@@ -72,7 +68,7 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
  @media(pointer:coarse),(max-width:700px){#rideEV{left:auto;right:4%;bottom:max(20%,calc(6% + 110px));transform:none;padding:12px 14px}#rideEV kbd{display:none}}
  </style><link rel="stylesheet" href="weather/panel.css"></head><body>
 <div id="ui">
-<div id="logo"><h1>静湖漫步<i>花溪</i></h1><div id="sub">重庆理工大学 · 花溪校区</div></div>
+<h1 id="logo">重庆理工大学 · 花溪校区</h1>
 <nav><button id="fly" aria-label="鸟瞰" title="切换鸟瞰与步行 (V)"><svg viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
 <button id="viewHeight" title="第三人称机位 (R)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18M3 6l3-3 3 3M3 18l3 3 3-3"/><g id="heightMark"><rect x="11" y="9" width="10" height="7" rx="1.7"/><circle cx="16" cy="12.5" r="1.6"/></g></svg><span id="heightText">标准机位</span></button>
 <button id="auto" title="自动漫步 (G)" aria-label="自动漫步"><svg viewBox="0 0 24 24"><path id="mode" d="M8 5l11 7-11 7z"/></svg><span id="walkText">自动漫步</span></button>

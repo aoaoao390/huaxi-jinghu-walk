@@ -23,5 +23,4 @@
 @media(max-width:600px),(max-height:560px){
   #weatherPanel {inset:0;margin:auto;max-height:92dvh}
 }
-@media(max-width:600px) and (min-width:496px){nav{top:91px}}
 @media(max-width:360px){nav{right:2%;gap:2px}nav button,#auto,nav button:last-child{width:10.8vw;padding:0}}
