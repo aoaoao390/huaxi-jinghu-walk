@@ -63,7 +63,14 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 #mixMute{border-radius:16px;width:100%;background:#ffffff1a;height:40px;margin-top:14px;gap:8px}
 #mixMute[aria-pressed=true]{background:#d4eee1;color:#123831}
 @media(max-width:600px),(max-height:510px){#mixPanel{inset:0;margin:auto}}
-</style><link rel="stylesheet" href="weather/panel.css"></head><body>
+#findEV{display:inline-flex;gap:6px;font-weight:bold;border-radius:16px;background:#e2f1ff;color:#0b5a9e;padding:7px 13px;margin:4px 0 8px;font-size:13px}
+ #rideEV{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);border-radius:30px;background:#0865bbec;color:white;box-shadow:0 4px 20px #00183042;border:1px solid #a6ddff88;gap:9px;padding:11px 18px;font-weight:bold;white-space:nowrap;letter-spacing:.04em}
+ #rideEV:hover{background:#0975ce}
+ #evSpeed{font:600 13px Arial;font-variant-numeric:tabular-nums;padding-right:10px;border-right:1px solid #ffffff75}
+ #rideEV svg,#findEV svg{fill:currentColor;stroke:none;width:17px}
+ #ui:has(#rideEV:not([hidden])) #help{opacity:0!important}
+ @media(pointer:coarse),(max-width:700px){#rideEV{left:auto;right:4%;bottom:max(20%,calc(6% + 110px));transform:none;padding:12px 14px}#rideEV kbd{display:none}}
+ </style><link rel="stylesheet" href="weather/panel.css"></head><body>
 <div id="ui">
 <div id="logo"><h1>静湖漫步<i>花溪</i></h1><div id="sub">重庆理工大学 · 花溪校区</div></div>
 <nav><button id="fly" aria-label="鸟瞰" title="切换鸟瞰与步行 (V)"><svg viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
@@ -73,13 +80,14 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 <button id="audio" title="声音设置 · B 静音" aria-label="声音设置" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path id="soundIcon" d="M16 10l5 5m0-5l-5 5"/></svg></button>
 <button id="photo" title="保存无界面照片 (P)" aria-label="拍照"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
 <button id="guide" title="打开导览 (M)"><svg viewBox="0 0 24 24"><path d="M2 5l7-2 6 3 7-2v15l-7 2-6-3-7 2zM9 3v15M15 6v15"/></svg><span>导览</span></button></nav>
+<button id="rideEV" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 0 3 14h7L9 24 21 9h-8z"/></svg><span id="evSpeed" hidden></span><span id="evText">骑上电动车</span><kbd>G</kbd></button>
 <button id="where"><svg viewBox="0 0 24 24"><path d="M12 22Q4 14 4 9a8 8 0 1 1 16 0q0 5-8 13Z"/><circle cx="12" cy="9" r="2.6"/></svg><span id="loc">静湖南岸</span><small id="total">1 / 32</small></button>
 <div id="help"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>散步　<span>拖动鼠标 转向</span>　<kbd>Shift</kbd>奔跑　<kbd>R</kbd>机位　<kbd>H</kbd>隐去界面</div>
 <button id="info" title="操作提示" class="glass">?</button><div id="popup" class="glass"></div>
 <div id="stick"><div id="knob"></div></div>
 </div>
 <button id="exit" class="glass" hidden>↩</button>
-<div id="panel" hidden><section id="card"><h2>校园导览</h2><p id="route"></p><button id="close" aria-label="关闭">×</button><canvas width="1260" height="1680" id="map"></canvas><div id="places"></div><p style="font-size:11px">示意导览 · 水岸与路径参考 <a style="color:inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a> · <a href="https://gis.cqut.edu.cn/huaxi/?scene_id=38011670" target="_blank" style="color:inherit" rel="noopener">校方全景 ↗</a></p></section></div>
+<div id="panel" hidden><section id="card"><h2>校园导览</h2><div id="route"><span id="visitText"></span><br><button id="findEV"><svg viewBox="0 0 24 24"><path d="M14 0 3 14h7L9 24 21 9h-8z"/></svg><span id="evLocation">图书馆旁 · 共享电动车</span></button></div><button id="close" aria-label="关闭">×</button><canvas width="1260" height="1680" id="map"></canvas><div id="places"></div><p style="font-size:11px">示意导览 · 水岸与路径参考 <a style="color:inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a> · <a href="https://gis.cqut.edu.cn/huaxi/?scene_id=38011670" target="_blank" style="color:inherit" rel="noopener">校方全景 ↗</a></p></section></div>
 <audio id="piano" loop preload="none" src="assets/piano.mp3"></audio>
 <dialog id="mixPanel" aria-label="声音设置">
 <header>声音设置<button id="mixClose" aria-label="关闭声音设置"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
@@ -1752,15 +1760,19 @@ function pop(str){clearTimeout(msgTimer);$('popup').textContent=str;$('popup').s
 function help(){clearTimeout(helpTimer);$('help').style.opacity=1;helpTimer=setTimeout(()=>$('help').style.opacity=0,6200)}
 if(coarse)$('help').textContent='左侧摇杆散步 · 滑动转向 · 顶部箭头切换机位';$('info').onclick=help;help();
 function place(i){
+ if(ev?.riding)ev.exit(p,true);
  let [,x,z,yaw,pitch]=destinations[i];Object.assign(p,{x,z,yaw,pitch});sx=sz=0;bob=0;dirty=true;area()
 }
 function area(){
  let [fu,fv]=local(p.x,p.z);let label=fu>=facadeU&&fu<=topU&&abs(fv)<14?(fu<=thresholdStart?'图书馆入口':'图书馆上层平台'):fu<79&&fu>35&&fv>14&&fv<38?'静湖入口':fu<57&&fu>38&&abs(fv)<14?'图书馆台阶':fu>=56.8&&fu<79&&fv>-29&&fv<=14?'图书馆前广场':p.z>=SITE.railZ&&p.z<=(p.x>=SITE.highX&&p.x<hall2X-16?roadMargin(p.x):19)&&p.x<hall2X-16?(p.x>SITE.highX?'校园主路坡道':'静湖南岸'):p.z>22||p.z>10&&p.x>SITE.lowX?(p.x<64?'第一教学楼前':p.x>SITE.lowX+1?'第二教学楼前':'教学区林荫道'):p.x>LX-28&&p.z<-40?'图书馆前广场':p.z<-81?'林间水道':p.x>66?'静湖东岸':p.x<2?'静湖西岸':p.z>2?'静湖南岸':'静湖北岸';
  label=lifeZone.area(p.x,p.z)||teachingZone.area(p.x,p.z)||label;
+ if(-fv>D.park&&-fv<47&&fu>=43&&fu<D.curb)label='图书馆停车区';
  destinations.forEach(([name,x,z],i)=>{if(hypot(x-p.x,z-p.z)<6){
  label=name;if(!visited.has(i)){visited.add(i);if(visited.size>1)pop(visited.size===destinations.length?'全部地点都已到访 · 继续自由漫步':'到访了「'+name+'」');$('total').textContent=visited.size+' / '+destinations.length}
  }});if($('loc').textContent!==label)$('loc').textContent=label
 }
+let ev=null,wasRiding=false,findWhenReady=false
+const evSpawn=court(31,58.9),evHome=new V(evSpawn[0],D.road,evSpawn[1])
 const params=new URLSearchParams(location.search),hall=params.get('hall'),view=params.get('view');place(view==='library'||view==='entry'||view==='square'?1:view==='wall'?4:hall==='1'?6:hall==='2'?7:hall==='3'?8:hall==='4'?9:view==='west'?10:view==='east'?11:view==='gate3'?12:0);
 if(view==='entry'||view==='square'){let entry=view==='entry',[x,z]=court(entry?-15.4:-6.9,entry?74.8:74.9);Object.assign(p,{x,z,yaw:B+(entry?.234:-.56),pitch:entry?.04:.068});area()}
 function allowed(x,z){
@@ -1782,6 +1794,7 @@ function allowed(x,z){
 const held=k=>keys.has(k)?1:0;
 let tour=false,aTour=0,left=0,freeLook=0;
 function autoWalk(active){
+ if(active&&ev?.riding){pop('请先下车再自动漫步');return}
  tour=active;$('auto').classList.toggle('on',tour);$('auto').setAttribute('aria-pressed',String(tour));
  $('walkText').textContent=tour?'停止漫步':'自动漫步';$('mode').setAttribute('d',tour?'M8 5v14m8-14v14':'M8 5l11 7-11 7z');
  if(tour){
@@ -1827,8 +1840,8 @@ function move(dt){
  sx+=((dx*cos(p.yaw)+dz*sin(p.yaw))*speed-sx)*k;
  sz+=((dz*cos(p.yaw)-dx*sin(p.yaw))*speed-sz)*k;
  let px=p.x,pz=p.z;
- if(sx!==0&&allowed(p.x+sx*dt,p.z))p.x+=sx*dt;
- if(sz!==0&&allowed(p.x,p.z+sz*dt))p.z+=sz*dt;
+ if(sx!==0&&allowed(p.x+sx*dt,p.z)&&!ev?.blocks(p.x+sx*dt,p.z))p.x+=sx*dt;
+ if(sz!==0&&allowed(p.x,p.z+sz*dt)&&!ev?.blocks(p.x,p.z+sz*dt))p.z+=sz*dt;
  let s=hypot(px-p.x,pz-p.z);walk+=s*3.3;bob+=((s>.0001?.024:0)-bob)*k;
  if(s>.00001){area();if(audioOn&&Math.floor(walk/PI)!==Math.floor((walk-s*3.3)/PI))stepSound()}
  if(turn||s>.00001||bob>.0001)dirty=true
@@ -1890,16 +1903,76 @@ $('viewHeight').onclick=()=>{
 }
 const actorSpeed=()=>controller.speed(p)
 const follow=()=>controller.camera.apply(p)
+function showEV(){
+ const riding=ev.riding
+ const hide=flying||openMap()||tour||(!riding&&ev.distance(p)>2.65)
+ const button=$('rideEV')
+ if(button.hidden!==hide)button.hidden=hide
+ if(hide)return
+ if(wasRiding!==riding){
+  wasRiding=riding
+  $('evText').textContent=riding?'下车':'骑上电动车'
+  $('evSpeed').hidden=!riding
+ }
+ if(riding){
+  const label=Math.round(ev.speed*3.6)+' km/h'
+  if($('evSpeed').textContent!==label)$('evSpeed').textContent=label
+ }
+}
+function useEV(){
+ if(!ev||flying||openMap()||tour)return
+ if(ev.riding){
+  if(!ev.exit(p)){pop('请移到开阔处再下车');return}
+ }else{
+  if(!ev.mount(p)){pop('打开导览可前往共享电动车');return}
+  pop(coarse?'推摇杆骑行 · 松手刹车':'W 前进 · S 刹车或倒车 · A / D 转向 · G 下车')
+ }
+ resetInput();bob=0;resetFollow=dirty=true;showEV()
+}
+$('rideEV').onclick=useEV
+function findEV(){
+ if(!ev){findWhenReady=true;return}
+ if(ev.riding)return
+ const spot=ev.side()
+ if(!spot){pop('车旁没有可站立的位置');return}
+ if(openMap())toggle()
+ birdView(false);autoWalk(false)
+ Object.assign(p,spot);p.yaw+=.46;p.pitch=-.095;bob=0
+ resetFollow=dirty=true;area();showEV()
+}
+$('findEV').onclick=findEV
 function playerStep(dt){
  if(!controller)return move(dt)
+ ev.tick(p,dt)
+ if(ev.riding){
+  const paused=flying||openMap()||$('mixPanel').open||$('qualityBox')?.open||$('weatherPanel')?.open
+  if(!paused){
+   const throttle=clamp(held('KeyW')+held('ArrowUp')-held('KeyS')-held('ArrowDown')-stickY,-1,1)
+   const turn=clamp(held('KeyA')+held('ArrowLeft')+held('KeyQ')-held('KeyD')-held('ArrowRight')-held('KeyE')-stickX,-1,1)
+   const target=ev.step(p,dt,throttle,turn)
+   const diff=target-p.yaw
+   if(!drag&&(throttle||turn||ev.speed>.05))p.yaw+=atan2(sin(diff),cos(diff))*(1-Math.exp(-dt*12))
+   if(ev.speed>.01)area()
+  }
+  avatar.root.visible=!!inThird()
+  if(inThird()){
+   controller.camera.track(standHeight(p.x,p.z),resetFollow,dt)
+   ev.ridePose(dt,resetFollow)
+  }
+  resetFollow=!inThird()
+  showEV();return
+ }
+ showEV()
  controller.step(p,dt,elapsed,move,!!inThird(),resetFollow)
  resetFollow=false
 }
-import('./actor/controller.js').then(async ({createController})=>{
+import('./actor/controller.js').then(async ({createController,createScooter})=>{
  const host={renderer,cam,weather,surface:soleSurface,standHeight,allowed,terrainFactor}
  controller=await createController(host,'./profile.json')
  avatar=controller.actor
  scene.add(avatar.root);syncViewHeight()
+ ev=createScooter({...host,scene,spawn:evSpawn},avatar)
+ if(findWhenReady||view==='scooter')findEV()
  window.campusActor={avatar,controller}
 }).catch(e=>{console.error(e.stack);pop('角色载入失败，保留第一人称')})
 function tourIncrement(dt){
@@ -1914,7 +1987,7 @@ function tourIncrement(dt){
  return dx
 }
 
-function pose(){if(inThird()){follow();return}if(flying){let radius=airDist*cos(tilt);cam.position.set((p.z>95||p.x>160?p.x:59)+radius*sin(orbit),airDist*sin(tilt),(p.z>95||p.x>160?p.z:-25)+radius*cos(orbit));cam.rotation.set(-tilt,orbit,0,"YXZ");return}cam.position.set(p.x,1.67+standHeight(p.x,p.z)+sin(walk*2)*bob,p.z);cam.rotation.set(p.pitch,p.yaw,0,'YXZ')}
+function pose(){if(inThird()){follow();return}if(flying){let radius=airDist*cos(tilt);cam.position.set((p.z>95||p.x>160?p.x:59)+radius*sin(orbit),airDist*sin(tilt),(p.z>95||p.x>160?p.z:-25)+radius*cos(orbit));cam.rotation.set(-tilt,orbit,0,"YXZ");return}cam.position.set(p.x,(ev?.riding?1.44:1.67)+standHeight(p.x,p.z)+sin(walk*2)*bob,p.z);cam.rotation.set(p.pitch,p.yaw,0,'YXZ')}
 function light(){
  lighting.setPhase(phase);
  lastMirror=-1;dirty=true;
@@ -2172,12 +2245,17 @@ function drawMap(atlas=false){
    c.beginPath();c.moveTo(x,z);c.lineTo(X+(X<x?28:-28),Z);c.strokeStyle='#607964';c.lineWidth=1.6;c.stroke();
    c.fillStyle='#243e35';c.fillText(name,X,Z)
  }
- lifeZone.labels(c);c.translate(p.x,p.z);c.scale(2,2);c.rotate(-p.yaw);c.fillStyle='#184b68';c.strokeStyle='white';c.lineWidth=.7;c.beginPath();c.moveTo(0,-5);c.lineTo(-3.2,3.4);c.lineTo(0,2);c.lineTo(3.2,3.4);c.closePath();c.fill();c.stroke()
+ lifeZone.labels(c);
+ if(ev&&!ev.riding){
+  c.fillStyle='#057cef';c.strokeStyle='white';c.lineWidth=1.2
+  c.beginPath();c.arc(ev.location.x,ev.location.z,4,0,TAU);c.fill();c.stroke()
+ }
+ c.translate(p.x,p.z);c.scale(2,2);c.rotate(-p.yaw);c.fillStyle='#184b68';c.strokeStyle='white';c.lineWidth=.7;c.beginPath();c.moveTo(0,-5);c.lineTo(-3.2,3.4);c.lineTo(0,2);c.lineTo(3.2,3.4);c.closePath();c.fill();c.stroke()
 }
 function resetInput(){keys.clear();drag=joystick=null;stickX=stickY=0;$('knob').style.transform='';sx=sz=0}
 function toggle(){
  let panel=$('panel');panel.hidden=!panel.hidden;resetInput();if(panel.hidden)return;
- $('route').textContent='已到访 '+visited.size+' / '+destinations.length+'  ·  点击下方地点可直接前往';drawMap();$('places').replaceChildren();
+ $('findEV').hidden=!!ev?.riding;$('evLocation').textContent=ev&&ev.location.distanceTo(evHome)>2?'前往共享电动车停放处':'图书馆旁 · 共享电动车';$('visitText').textContent='已到访 '+visited.size+' / '+destinations.length+'  ·  点击下方地点可直接前往';drawMap();$('places').replaceChildren();
  destinations.forEach(([name],i)=>{let b=document.createElement('button');b.textContent=(i+1)+'　'+name+(visited.has(i)?' ✓':'');b.onclick=()=>{toggle();birdView(false);autoWalk(false);place(i);resetFollow=true;$('fade').style.opacity=.7;setTimeout(()=>$('fade').style.opacity=0,95)};$('places').append(b)})
 }
 $('guide').onclick=$('where').onclick=$('close').onclick=toggle;$('panel').onclick=e=>{if(e.target===$('panel'))toggle()};
@@ -2296,6 +2374,7 @@ addEventListener('keydown',e=>{
  if(e.repeat)return;
  if(e.code==='KeyM'||(e.code==='Escape'&&openMap())){toggle();return}
  if(openMap())return;
+ if(e.code==='KeyG'){useEV();return}
  if(e.code==='KeyR'){$('viewHeight').click();return}
  if(e.code==='KeyV'||(e.code==='Escape'&&flying)){birdView(!flying);return}keys.add(e.code);
  if(e.code==='KeyF')autoWalk(!tour);

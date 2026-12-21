@@ -162,5 +162,5 @@ export async function loadModel(renderer,camera,surface,config,weather){
    umbrella?.apply(dt,time,running,snap)
    look(dt,snap,vx,vz)
  }
- return {root,st,girl,umbrella,speed:config.speed,update}
+ return {root,st,girl,umbrella,look,speed:config.speed,update}
 }
