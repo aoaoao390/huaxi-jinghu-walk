@@ -16,8 +16,10 @@ const profiles={
 // One static vertical catchment map. Rasterise the real, transformed triangles,
 // not obstacle boxes (which include player clearance and miss overhangs).
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
-async function catchment({scene,ground,cube,finish,libGroup,waterY,mobile}){
-  const n=mobile?1024:2048, scale=n/256, x0=-60,z0=-153;
+async function catchment({scene,ground,cube,finish,libGroup,waterY,mobile},wide=false){
+  // Preserve dense stair/eave coverage and use a coarser catchment for the expansion.
+  const n=wide?(mobile?512:1024):(mobile?1024:2048);
+  const extent=wide?1024:256,scale=n/extent,x0=wide?-194:-60,z0=wide?-252:-153;
   const h=new Uint16Array(n*n), pack=y=>Math.round((y+4)*1000);
   h.fill(pack(waterY));
   const a=new T.Vector3(),b=a.clone(),c=a.clone(),mat=new T.Matrix4();
@@ -37,7 +39,7 @@ async function catchment({scene,ground,cube,finish,libGroup,waterY,mobile}){
   // Yield between batches so first use does not block the input handler.
   const surfaces=[];
   scene.traverse(o=>{
-    if(o.isMesh&&(o===ground||o.geometry===cube||paved.has(o.material)||o.parent===libGroup))surfaces.push(o);
+    if(o.isMesh&&(o===ground||o.geometry===cube||o.material===finish.roof||paved.has(o.material)||o.parent===libGroup))surfaces.push(o);
   });
   let deadline=performance.now()+3;
   for(const o of surfaces){
@@ -70,15 +72,18 @@ async function catchment({scene,ground,cube,finish,libGroup,waterY,mobile}){
   const texture=new T.DataTexture(data,n,n);
   texture.needsUpdate=true;
   return {texture,at(x,z){
+    if(x<x0||z<z0||x>=x0+extent||z>=z0+extent)return -4;
     const i=4*(Math.floor((z-z0)*scale)*n+Math.floor((x-x0)*scale));
     return (data[i]*256+data[i+1])*.001-4;
   }};
 }
 const surfaceGLSL=`
-uniform sampler2D wxSurface;
+uniform sampler2D wxSurface,wxDistrict;
 float wxHeight(vec2 p){
   vec2 uv=(p+vec2(60.,153.))/256.;
-  return dot(texture2D(wxSurface,uv).rg,vec2(65.28,.255))-4.;
+  bool core=all(greaterThanEqual(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)));
+  vec2 h=core?texture2D(wxSurface,uv).rg:texture2D(wxDistrict,(p+vec2(194.,252.))/1024.).rg;
+  return dot(h,vec2(65.28,.255))-4.;
 }`;
 
 // One pool for streaks and their impacts. The camera only moves the wrap
@@ -93,6 +98,7 @@ function rainPool(u){
   const group=new T.Group();
   const shared=`
     ${surfaceGLSL}
+    uniform vec4 wxUmbrella;
     uniform float wxTravel,wxSpeed,wxLength,wxWind,wxRain,wxRadius,wxNight;
     attribute vec4 drop;
     varying float alpha;
@@ -113,13 +119,25 @@ function rainPool(u){
       localUV=uv*2.-1.;
       life=cycle*17./(wxSpeed*rate*.38);
       vec3 hit=vec3(anchor.x,height,anchor.y);
+      // Project wind-slanted trajectories onto the moving canopy, including impact particles.
+      if(wxUmbrella.w>0. && height<wxUmbrella.y){
+        vec2 slope=vec2(-wxWind,.37*wxWind);
+        vec2 delta=anchor-wxUmbrella.xz+slope*(wxUmbrella.y-height);
+        float d=length(delta)/wxUmbrella.w;
+        float roof=wxUmbrella.y+.093-.209*min(1.,d*d);
+        float radial=length(delta+slope*(roof-wxUmbrella.y))/wxUmbrella.w;
+        if(radial<1. && height<roof){
+          hit.xz+=slope*(roof-height);hit.y=roof;
+          alpha*=PREVIOUS<.5?1.:.27;
+        }
+      }
     `;
   function batch(vertex,fragment,order){
     const geo=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1));
     geo.setAttribute('drop',seeds);
     const material=new T.ShaderMaterial({
       uniforms:u,side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
-      vertexShader:'varying vec3 world;\n'+shared.replace('PREVIOUS',order===5?'0.':'1.')+vertex+'}',
+      vertexShader:'varying vec3 world;\n'+shared.replaceAll('PREVIOUS',order===5?'0.':'1.')+vertex+'}',
       fragmentShader:`
         ${surfaceGLSL}
         uniform float wxNight;
@@ -271,12 +289,13 @@ function pavement(material,u){
             vec2 spread=vec2(.0009,.006+.011*wxRain)*(1.-.72*pool);
             vec3 mirror=texture2D(wxImage,uv).rgb;
             if(wxTier>1.5){
-              mirror=.5*mirror+.215*(texture2D(wxImage,uv-spread).rgb+texture2D(wxImage,uv+spread).rgb)
-                +.07*texture2D(wxImage,uv+spread*2.55).rgb;
+              // Symmetric highlight streak, using the same filtered mirror pass.
+              mirror=.46*mirror+.21*(texture2D(wxImage,uv-spread).rgb+texture2D(wxImage,uv+spread).rgb)
+                +.06*(texture2D(wxImage,uv+spread*2.4).rgb+texture2D(wxImage,uv-spread*2.4).rgb);
             }
             reflected=mix(reflected,mirror,valid);
           }
-          outgoingLight=mix(outgoingLight,reflected,wet*(.045+.19*edge+wxNight*.067)+pool*(.29+.25*edge));
+          outgoingLight=mix(outgoingLight,reflected,wet*(.037+.18*edge+wxNight*.082)+pool*(.30+.26*edge));
         }
         #include <opaque_fragment>
       `);
@@ -316,13 +335,13 @@ function atmosphere({sky,water,reflectLake},u){
   sky.onBeforeRender=renderer=>{u.wxOffscreen.value=renderer.getRenderTarget()?1:0};
   const decl='uniform float wxCloud,wxNight,wxRain,wxFlash,wxMist,wxOffscreen;\n';
   sky.material.fragmentShader=decl+sky.material.fragmentShader.replace(/}\s*$/, `
-    vec3 rainSky=mix(vec3(.77,.82,.85),vec3(.28,.35,.43),a);
+    vec3 rainSky=mix(vec3(.824,.852,.879),vec3(.37,.45,.52),a);
     rainSky+=vec3(.22)*(n-.52);
-    vec3 blue=mix(vec3(.165,.235,.355),vec3(.036,.067,.14),smoothstep(.04,.97,a));
+    vec3 blue=mix(vec3(.196,.256,.376),vec3(.042,.068,.154),smoothstep(.04,.97,a));
     blue+=vec3(.045,.068,.096)*smoothstep(.36,.8,n)*(.24+.76*wxCloud)*smoothstep(.0,.24,a);
     blue=mix(blue,vec3(.17,.24,.355),smoothstep(.02,.065,wxMist)*.72);
     gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,rainSky,wxCloud),blue,wxNight)+wxFlash*.55;
-    if(wxOffscreen>.5)gl_FragColor.rgb=mix(gl_FragColor.rgb,pow(max(gl_FragColor.rgb,vec3(0.)),vec3(2.2)),wxNight);
+    if(wxOffscreen>.5)gl_FragColor.rgb=pow(max(gl_FragColor.rgb,vec3(0.)),vec3(2.2));
   }`);
   water.material.fragmentShader=decl+water.material.fragmentShader
     .replace('vec3 refl=',`
@@ -400,12 +419,20 @@ return class WeatherSystem {
     const u=this.u={};
     for(const name of ['Cloud','Night','Rain','Mist','Flash','Wet','Time','Mirror','Travel','Wind','Speed','Length','Radius'])
       u['wx'+name]={value:0};
+    u.wxUmbrella={value:new T.Vector4(0,0,0,0)};
     u.wxTier={value:this.level};u.wxImage={value:null};u.wxProject={value:new T.Matrix4()};
-    u.wxNoise={value:null};u.wxSurface={value:null};
+    u.wxNoise={value:null};u.wxSurface={value:null};u.wxDistrict={value:null};
     const f=env.finish;
     for(const m of [f.street,f.path,f.deck,f.terrace,f.granite])pavement(m,u);
     atmosphere(env,u);
     this.capture=puddles(env,u);
+  }
+  cover(shade){
+    const disk=this.u.wxUmbrella.value;
+    disk.w=0;
+    if(!shade?.base.visible||shade.deployed<=.59)return;
+    const a=shade.crown.matrixWorld.elements;
+    disk.set(a[12]-.09*a[4],a[13]-.09*a[5],a[14]-.09*a[6],.55*Math.hypot(a[0],a[1],a[2]));
   }
   async prepare(){
     if(this.preparing)return;
@@ -413,7 +440,9 @@ return class WeatherSystem {
     await nextFrame();
     const surface=await catchment(this.env);
     this.u.wxNoise.value=await noiseMap();
-    this.map=surface;
+    const outer=await catchment(this.env,true);
+    this.u.wxDistrict.value=outer.texture;
+    this.map={texture:surface.texture,at:(x,z)=>(x>=-60&&x<196&&z>=-153&&z<103?surface:outer).at(x,z)};
     this.u.wxSurface.value=this.map.texture;
     this.drops=rainPool(this.u);
     this.flakes=snowPool(this.u);

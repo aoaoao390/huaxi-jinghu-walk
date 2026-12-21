@@ -35,6 +35,22 @@ function windows(glazing,u){
       }
     `+s.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
+      // Daylight sky and the darker line of the trees fall across each pane.
+      vec3 ray=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+      float stripY=clamp(.32+.68*paneUV.y-ray.y*.85,0.,1.);
+      float shift=roomHash(floor(bayCentre*3.+.5));
+      // A continuous reflected horizon travels across neighbouring panes.
+      float arc=atan(ray.x,ray.z);
+      float horizon=.29+.085*sin(arc*13.)+.031*cos(arc*31.)+.019*sin(arc*74.);
+      float skyline=smoothstep(horizon-.028,horizon+.047,stripY);
+      float sheen=smoothstep(.54,.96,stripY)*(.51+.49*cos(arc*7.+stripY*5.));
+      vec3 film=mix(vec3(.021,.066,.072),vec3(.106,.268,.39),skyline);
+      // Reflections share a horizon over adjoining panes and soften near dusk.
+      float bank=smoothstep(.39,.79,sin(arc*8.+stripY*6.)*.55+.45);
+      film+=vec3(.116,.158,.154)*bank*(1.-smoothstep(.0,.13,abs(stripY-.62)));
+      film+=sheen*vec3(.16,.162,.145);
+      film=mix(film,film*vec3(1.48,.86,.78),smoothstep(.16,.45,windowPower)*(1.-smoothstep(.62,.90,windowPower)));
+      totalEmissiveRadiance+=film*(.145+.46*stripY)*(.62+.31*shift)*(1.-.94*windowPower)*edge;
       if(windowPower>.001){
         vec2 bays=max(vec2(1.),floor(baySize/vec2(4.65,4.)+.5));
         vec2 panel=clamp(paneUV,.0001,.9999)*bays;
@@ -81,18 +97,25 @@ function fixtures({scene,lampMat}){
 // Bake stationary diffuse falloff once. R is irradiance, G is the receiving
 // height to prevent projected pools appearing on elevated steps or roofs.
 function bake(points,env,u){
-  const n=env.mobile?256:512,scale=n/256,pixels=new Uint8Array(n*n*4);
+  // Centre on the playable footprint, including Gate 3, the fields and residences.
+  const extent=1024, left=194, north=252,n=env.mobile?512:1024,scale=n/extent,pixels=new Uint8Array(n*n*4);
+
   for(const {p,ceiling} of points){
-    const x=(p.x+60)*scale,z=(p.z+153)*scale,r=scale*(ceiling?8:10.5);
-    const ground=p.y-(ceiling?7.246:4.04);
+    // Stadium floods are shaded by trackFinish, not as 4 m streetlights.
+    if(p.y>18)continue;
+    const x=(p.x+left)*scale,z=(p.z+north)*scale,r=scale*(ceiling?8:10.5);
+    const ground=ceiling?(p.z>70&&p.z<75&&p.x>=16&&p.x<=50?p.y-7.246:streetHeight(p.x,p.z)):p.y-4.04;
+    if(ceiling&&p.y-ground>8.5)continue;
     for(let j=max(0,Math.floor(z-r));j<=min(n-1,z+r);j++)
     for(let i=max(0,Math.floor(x-r));i<=min(n-1,x+r);i++){
       const d2=((i+.5-x)**2+(j+.5-z)**2)/(r*r);
       if(d2>=1)continue;
       const energy=(1-d2)**2/(1+7*d2)*(ceiling?.32:1);
       const k=4*(j*n+i);
-      pixels[k]=min(255,pixels[k]+Math.round(255*energy));
-      pixels[k+1]=Math.round((ground+2)*16);
+      const weight=Math.round(255*energy);
+      if(!weight)continue;
+      pixels[k+1]=Math.round((pixels[k]*pixels[k+1]+weight*(ground+2)*16)/(pixels[k]+weight));
+      pixels[k]=min(255,pixels[k]+weight);
     }
   }
   // B/A carry a separate, broader light pool from existing glazed entrances.
@@ -105,7 +128,7 @@ function bake(points,env,u){
       const e=frame.elements,h=Math.hypot(e[4],e[5],e[6]);
       const front=e[14]<0;
       if(abs(h-(front?3.64:2.87))>.02)continue;
-      const x=(e[12]+60)*scale,z=(e[14]+153)*scale;
+      const x=(e[12]+left)*scale,z=(e[14]+north)*scale;
       const span=scale*(front?11:8);
       for(let j=max(0,Math.floor(z-span));j<=min(n-1,z+span);j++)
       for(let i=max(0,Math.floor(x-span));i<=min(n-1,x+span);i++){
@@ -120,15 +143,15 @@ function bake(points,env,u){
   });
   const texture=new T.DataTexture(pixels,n,n);
   texture.minFilter=texture.magFilter=T.LinearFilter;texture.needsUpdate=true;
-  u.lampBake={value:texture};
+  u.lampBake={value:texture};u.lightBounds={value:new T.Vector3(left,north,extent)};
   const f=env.finish;
   for(const m of [f.street,f.path,f.deck,f.terrace,f.granite,env.ground.material]){
     install(m,'lamp-spill',s=>{
       Object.assign(s.uniforms,u);
-      s.fragmentShader='uniform sampler2D lampBake; uniform float lampPower;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      s.fragmentShader='uniform vec3 lightBounds; uniform sampler2D lampBake; uniform float lampPower;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
         if(lampPower>.001){
           vec3 loc=cameraPosition-vViewPosition*mat3(viewMatrix);
-          vec4 pool=texture2D(lampBake,(loc.xz+vec2(60.,153.))/256.);
+          vec4 pool=texture2D(lampBake,(loc.xz+lightBounds.xy)/lightBounds.z);
           float surface=1.-smoothstep(.55,2.15,abs(loc.y-(pool.g*15.9375-2.)));
           float entry=pool.b*(1.-smoothstep(.62,1.9,abs(loc.y-(pool.a*15.9375-2.))));
           outgoingLight+=(pool.r*surface+.83*entry)*lampPower*vec3(1.,.565,.234)*(.10+diffuseColor.rgb*.50);
@@ -294,24 +317,24 @@ return class LightingSystem {
     const c=weather.cloud,r=weather.rain,fog=scene.fog;
     const n=night?1:evening?.68*c:0;
     weather.u.wxNight.value=n;
-    sun.intensity=night?.32*(1-.87*c):rig.power*(1-c*(evening?.985:.95));
+    sun.intensity=night?.285*(1-.82*c):rig.power*(1-c*(evening?.985:.95));
     sun.color.set(night?0xb2cbff:rig.sun);
-    hemi.intensity=(night?.72-.083*c:rig.fill*(1+c*(evening?-.6:.29)))+weather.flash*2.25;
-    ambientHDR.intensity=night?.079-.026*c:rig.probe*(1-c*(evening?.72:.32));
-    hemi.color.set(night?0x91afe1:rig.sky).lerp(this.tint.set(night?0x7f9dd0:evening?0x83aaff:0xd3e4ff),c);
-    hemi.groundColor.set(night?0x52618a:rig.bounce).lerp(this.tint.set(night?0x414e70:evening?0x566582:0xb2bcc5),c);
-    renderer.toneMappingExposure=night?1.02:rig.exposure;
-    fog.color.set(night?0x192943:evening?0xffd7b2:0xe6f4ef)
-      .lerp(this.tint.set(night?0x293f60:evening?0x344768:0xbac8d4),c);
-    fog.density=(flying?.00215:.0044)+weather.u.wxMist.value*(night?.81:1);
+    hemi.intensity=(night?.935-.11*c:rig.fill*(1+c*(evening?-.6:.29)))+weather.flash*2.25;
+    ambientHDR.intensity=night?.068-.021*c:rig.probe*(1-c*(evening?.72:.32));
+    hemi.color.set(night?0x97b5ee:rig.sky).lerp(this.tint.set(night?0x7f9dd0:evening?0x83aaff:0xd3e4ff),c);
+    hemi.groundColor.set(night?0x786282:rig.bounce).lerp(this.tint.set(night?0x414e70:evening?0x566582:0xb2bcc5),c);
+    renderer.toneMappingExposure=night?.99:rig.exposure*(1.-.045*c);
+    fog.color.set(night?0x283c61:evening?0xf6c3b0:0xc0def9)
+      .lerp(this.tint.set(night?0x354768:evening?0x444d70:0xc1cbd3),c);
+    fog.density=(flying?.00215:evening?.0074:night?.00595:.00565)+weather.u.wxMist.value*(night?.81:1);
     const u=this.u;
     const power=night?1:evening?.55+.4*c:.22*c*c;
-    u.lampPower.value=power;u.windowPower.value=night?.96:evening?.41+.35*c:.21*c*c;
+    u.lampPower.value=power;u.windowPower.value=night?.91:evening?.47+.35*c:.24*c*c;
     u.airDensity.value=fog.density;u.lampHaze.value=min(1,.48*r+14*weather.mist);
     lampMat.emissive.set(0x997434).lerp(this.tint.setRGB(3.9,2.17,.86),power);
     this.halos.visible=power>.001;
     this.near(dt,power,flying);
-    this.glow=night?.19+.065*r:evening?.105+.06*r:0;
+    this.glow=night?.17+.061*r:evening?.097+.06*r:0;
   }
   composite(){
     this.bloom?.(this.glow);

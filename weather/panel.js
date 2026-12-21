@@ -24,7 +24,7 @@ window.mountWeatherPanel = function(weather,resetInput){
     <div id="rainOptions">${sliders.map(([key,label,min,max,step])=>
       '<label>'+label+'<input type="range" name="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'"><output></output></label>').join('')}</div>
     <footer>天气画质<div>${['低','中','高'].map((x,i)=>'<button data-level="'+i+'">'+x+'</button>').join('')}</div></footer>
-    <small>点击顶部扬声器或按 B 开启环境声</small>`;
+    <small>顶部扬声器可分别调节音乐和环境音量，B 键静音</small>`;
   document.body.append(box);
   const sky=box.querySelectorAll('[data-sky]'),levels=box.querySelectorAll('[data-level]');
   function refresh(){
@@ -44,6 +44,7 @@ window.mountWeatherPanel = function(weather,resetInput){
   }
   for(const b of sky)b.onclick=()=>{weather.select(b.dataset.sky);refresh()};
   for(const b of levels)b.onclick=()=>{weather.level=+b.dataset.level;refresh()};
+  refresh();
   button.onclick=()=>{resetInput();refresh();box.showModal()};
   box.querySelector('header button').onclick=()=>box.close();
   box.addEventListener('click',e=>{
