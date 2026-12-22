@@ -1,11 +1,11 @@
 import {loadProfile} from './assets.js'
-import {loadModel} from './model.js?v=move25'
+import {loadModel} from './model.js?v=fast26'
 
 // Factory accepts a separate input driver for a future NPC. Each actor has its own mixer.
 export async function createController(host,path,factory=loadModel){
  const {renderer,cam,surface,standHeight,allowed,terrainFactor}=host
  const config=await loadProfile(path)
- const actor=await factory(renderer,cam,surface,config,host.weather,host.motion)
+ const actor=await factory(renderer,cam,surface,config,host.weather,host.motion,host.loadRig)
  const camera=globalThis.followCamera(cam,allowed,config.follow)
  let reseat=true
  return {

@@ -2,8 +2,9 @@ import { toonLoader,appearance } from './appearance.js'
 import { umbrellaRig } from './umbrella.js'
 import { groundAdapter } from './ground.js'
 const T=globalThis.THREE
-export async function loadModel(renderer,camera,surface,config,weather,motion){
- const gltf=await toonLoader().loadAsync(config.model)
+export async function loadModel(renderer,camera,surface,config,weather,motion,loadRig){
+ const loader=toonLoader()
+ const gltf=await (loadRig?loadRig(loader,config.model):loader.loadAsync(config.model))
  const model=gltf.scene,root=new T.Group(),parts=[]
  root.add(model);root.scale.setScalar(config.scale)
  model.traverse(o=>{

@@ -1,10 +1,87 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<script id="actorBoot">
+// Request the player before scene construction. Cache only this build's verified runtime asset.
+const actorLoad=(()=>{
+ const url='actor/CampusToon.3397bd5d1f.vrm',size=7518136
+ let state='',node,cache,job
+ function status(label){
+  if(state===label)return
+  state=label
+  node??=document.getElementById('actorProgress')
+  if(node){node.hidden=!label;node.textContent=label}
+ }
+ async function acquire(){
+  status('正在准备角色')
+  try{
+   cache=await caches.open('huaxi-actor-v1')
+   const hit=await cache.match(url)
+   if(hit){
+    const buffer=await hit.arrayBuffer()
+    if(buffer.byteLength===size)return {buffer,cached:true}
+   }
+  }catch{} // Storage can be disabled or unavailable in non-secure contexts.
+  status('角色下载 0%')
+  const response=await fetch(url,{priority:'high'})
+  if(!response.ok)throw Error('VRM HTTP '+response.status)
+  if(!response.body)return {buffer:await response.arrayBuffer()}
+  const reader=response.body.getReader(),data=new Uint8Array(size)
+  let received=0
+  for(;;){
+   const {value,done}=await reader.read()
+   if(done)break
+   data.set(value,received);received+=value.length
+   status('角色下载 '+Math.floor(received*100/size)+'%')
+  }
+  if(received!==size)throw Error('Incomplete VRM')
+  return {buffer:data.buffer}
+ }
+ // Capture errors now since the GLTF parser is imported asynchronously.
+ const begin=()=>acquire().catch(error=>({error}))
+ const offline=location.protocol==='file:'
+ if(!offline)job=begin()
+ return {
+  status,
+  async load(loader,original){
+   try{
+    if(offline){
+     status('正在载入角色')
+     const raw=document.getElementById('rigdata').textContent
+     return await loader.parseAsync(Uint8Array.from(atob(raw),c=>c.charCodeAt(0)).buffer,'')
+    }
+    const {buffer,cached,error}=await (job??=begin())
+    if(error)throw error
+    status('正在载入角色')
+    const model=await loader.parseAsync(buffer,'')
+    if(cache&&!cached)cache.put(url,new Response(buffer)).catch(()=>{})
+    return model
+   }catch(error){
+    if(offline)throw error
+    cache?.delete(url).catch(()=>{})
+    console.warn('切换到原版人物文件',error)
+    status('正在载入原版角色')
+    return await loader.loadAsync(original)
+   }finally{job=null;status('')}
+  }
+ }
+})()
+</script>
+<link rel="preload" as="fetch" href="actor/profile.json" crossorigin>
+<link rel="modulepreload" href="actor/controller.js?v=fast26">
+<link rel="modulepreload" href="actor/model.js?v=fast26">
+<link rel="modulepreload" href="actor/assets.js">
+<link rel="modulepreload" href="actor/ground.js">
+<link rel="modulepreload" href="actor/appearance.js">
+<link rel="modulepreload" href="actor/GLTFLoader.js">
+<link rel="modulepreload" href="actor/vrm.js">
+<link rel="modulepreload" href="actor/umbrella.js">
 <link rel="modulepreload" href="actor/BufferGeometryUtils.js" fetchpriority="high">
 <link rel="modulepreload" href="actor/scooter.js?v=move25&amp;try=0" fetchpriority="high">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=auto"><meta name="description" content="沿静湖步道走到中山图书馆，登上馆前石阶，漫步第一、第二教学楼。支持手机触控、键盘和自动漫步。"><title>静湖漫步 · 全景版 · 重庆理工大学花溪校区</title><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzIxNTY0YyIvPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y5ZWZkNiIgc3Ryb2tlLXdpZHRoPSIyIiBkPSJNNCAxMUwxNiA2TDI4IDExTTcgMTFWMjBNMTMgMTBWMTlNMTkgMTBWMjBNMjUgMTFWMTkiLz48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM4YmNjYmMiIHN0cm9rZS13aWR0aD0iMi40IiBkPSJNNCAyNFExMCAyMSAxNiAyNFQyOCAyNCIvPjwvc3ZnPg==">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#9ac5d7;color:white;font:14px "Microsoft YaHei",sans-serif;user-select:none;touch-action:none;overflow:hidden}body>canvas,#ui,#fade{position:fixed;inset:0}body>canvas{cursor:grab}body>canvas:active{cursor:grabbing}
 #ui{pointer-events:none;background:linear-gradient(180deg,#0c30403d,transparent 20%,transparent 74%,#10272554)}
+#actorProgress{position:absolute;left:3.1%;top:calc(5.6% + 50px);font-size:13px;border-radius:20px;padding:9px 15px;letter-spacing:.05em;font-variant-numeric:tabular-nums}
+@media(max-width:600px){#actorProgress{top:102px}}
 #logo{position:absolute;left:3.1%;top:5.6%;margin:0;font-size:13px;line-height:44px;letter-spacing:.24em;font-weight:500;text-shadow:0 1px 6px #132f43aa;white-space:nowrap}
 button{cursor:pointer;pointer-events:auto;color:inherit;background:none;border:none;font:inherit;transition:background .2s,transform .2s;padding:0;display:flex;align-items:center;justify-content:center;gap:7px}
 button:hover{transform:translateY(-2px)}svg{fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;width:21px;height:21px}
@@ -71,6 +148,7 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
  @media(pointer:coarse),(max-width:700px){#rideEV{left:auto;right:4%;bottom:max(20%,calc(6% + 110px));transform:none;padding:12px 14px}#rideEV kbd{display:none}}
  </style><link rel="stylesheet" href="weather/panel.css"></head><body>
 <div id="ui">
+<div id="actorProgress" role="status" class="glass">正在准备角色</div>
 <h1 id="logo">重庆理工大学 · 花溪校区</h1>
 <nav><button id="fly" aria-label="鸟瞰" title="切换鸟瞰与步行 (V)"><svg viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
 <button id="viewHeight" title="第三人称机位 (R)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18M3 6l3-3 3 3M3 18l3 3 3-3"/><g id="heightMark"><rect x="11" y="9" width="10" height="7" rx="1.7"/><circle cx="16" cy="12.5" r="1.6"/></g></svg><span id="heightText">标准机位</span></button>
@@ -2000,8 +2078,8 @@ loadEV()
 async function loadActor(){
  actorFailed=false
  try{
-  const {createController}=await import('./actor/controller.js?v=move25')
-  const host={renderer,cam,weather,surface:soleSurface,standHeight,allowed,terrainFactor,motion}
+  const {createController}=await import('./actor/controller.js?v=fast26')
+  const host={renderer,cam,weather,surface:soleSurface,standHeight,allowed,terrainFactor,motion,loadRig:actorLoad.load}
   controller=await createController(host,'./profile.json')
   chase=controller.camera;resetFollow=true
   avatar=controller.actor
@@ -2011,7 +2089,7 @@ async function loadActor(){
   window.campusActor={avatar,controller}
  }catch(e){
   console.error(e.stack)
-  actorFailed=true;third=false;syncViewHeight()
+  actorLoad.status('');actorFailed=true;third=false;syncViewHeight()
   pop('角色载入失败，按 C 重试')
  }
 }
