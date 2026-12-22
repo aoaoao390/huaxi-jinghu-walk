@@ -1,5 +1,5 @@
 // Original campus cats. Local units are decimetres. +Z is the muzzle.
-window.createCampusCats=function({scene,camera,floor,court}){
+window.createCampusCats=function({scene,camera,floor,court,allowed,meow}){
  const T=THREE,{PI,cos,sin,abs,sqrt,pow,max,min}=Math,{smoothstep:ss,clamp}=T.MathUtils
  const color=n=>new T.Color(n),v=(...p)=>new T.Vector3(...p)
  const cream=color(0xfff4dc),white=color(0xfffbf1),pink=color(0xf18a89),ink=color(0x281e29)
@@ -67,7 +67,7 @@ window.createCampusCats=function({scene,camera,floor,court}){
   root.add(torso,tail);torso.add(head);scene.add(root)
   const h=sitting?2.82:loaf?1.36:2.37
   head.position.set(0,h,sitting?.55:1.42)
-  const body=batch(torso),face=batch(head),eyes=[],ears=[]
+  const face=batch(head),eyes=[],ears=[]
   const patches=[[0,0,3.54,standing?5.8:4.92]]
   function marking(X,Y,Z){
    const col=coat.clone()
@@ -77,40 +77,29 @@ window.createCampusCats=function({scene,camera,floor,court}){
    }
    return col.lerp(bib,ss(-Y,.54,.7)).multiplyScalar(.72+.28*ss(Y,-1,.4))
   }
-  function paw(s,X,Z){
-   patches.push([s*X,Z,.77,.97])
-   body.oval(s*X,.163,Z,.213,.162,.302,bib)
-   for(const d of [-1,1])body.strand([[s*X+.065*d,.097,Z+.275],[s*X+.068*d,.178,Z+.289],[s*X+.064*d,.23,Z+.245]],.007,color(0xba9182),5,4)
+  // Legs pivot at the shoulder/hip. The same paws tuck under the resting body.
+  const ribs=new T.Group(),chest=new T.Group(),legs=[]
+  torso.add(ribs,chest)
+  const back=batch(ribs)
+  back.oval(0,0,0,.762,.785,1.605,marking,0,60,28)
+  back.finish()
+  const neck=batch(chest)
+  neck.oval(0,0,0,.69,.862,.69,(x,y,z)=>coat.clone().lerp(bib,ss(z-y*.3,.4,.56)),0,36,22)
+  neck.finish()
+  for(const front of [true,false])for(const s of [-1,1]){
+   const pivot=new T.Group()
+   root.add(pivot)
+   const limb=batch(pivot),X=front?.32:.392,L=front?1.78:1.46
+   if(!front)limb.oval(0,-.19,0,.409,.739,.49,marking,-.18,32,22)
+   const path=front?[[0,.19,-.18],[0,-.42,-.087],[0,-.97,0],[0,-L+.166,.013]]:
+    [[0,.14,0],[0,-.43,.17],[0,-.86,-.13],[0,-L+.166,-.034]]
+   limb.strand(path,t=>(.164+(front?.202:.165)*(1-ss(t,.13,.77)))*sqrt(1-pow(1-min(1,t*4),2)),
+    t=>coat.clone().lerp(bib,ss(t,.66+s*.055,.72+s*.055)),24,18)
+   limb.oval(0,-L+.163,.086,.213,.162,.302,bib)
+   for(const d of [-1,1])limb.strand([[.065*d,-L+.097,.361],[.068*d,-L+.178,.375],[.064*d,-L+.23,.331]],.007,color(0xba9182),5,4)
+   limb.finish()
+   legs.push({pivot,front,s,X,L})
   }
-  if(standing){
-   body.oval(0,1.48,-.05,.725,.77,1.61,marking,-.04,60,26)
-   body.oval(0,1.79,1.01,.674,.83,.69,(x,y,z)=>coat.clone().lerp(bib,ss(z-y*.3,.42,.54)),.26,36,20)
-  }else if(sitting){
-   body.oval(0,1.36,-.12,.83,1.36,.88,marking,.32,36,26)
-   body.oval(0,1.73,.32,.721,.99,.681,(x,y,z)=>coat.clone().lerp(bib,ss(z+.2*y+.06*cos(15*x),.56,.68)),.25,44,26)
-  }else{
-   body.oval(0,.801,-.195,.95,.857,1.64,marking,-.025,60,30)
-   body.oval(0,.708,1.035,.73,.654,.66,bib)
-  }
-  for(const s of [-1,1]){
-   if(!loaf){
-    const zz=(standing?1:.71)+s*(standing?.118:.027),xx=s>0?.319:.295
-    body.strand([[s*.32,1.97,zz-.28],[s*.39,1.43,zz-.128],[s*xx,.93,zz-.043],[s*xx,.41,zz],[s*xx,.158,zz+.015]],
-     t=>(.164+.205*(1-ss(t,.13,.77)))*sqrt(1-pow(1-min(1,t*4),2)),
-     t=>coat.clone().lerp(bib,ss(t,.66+s*.055,.72+s*.055)),24,18)
-    paw(s,xx,zz+.086)
-   }else paw(s,.28,1.30)
-   if(standing){
-    const zz=-1.02-s*.085
-    body.oval(.39*s,1.29,zz,.395,.852,.49,marking,-.18,32,22)
-    body.strand([[.406*s,1.17,zz+.082],[.385*s,.661,zz-.243],[.376*s,.281,zz-.161],[.37*s,.112,zz-.11]],t=>.16+.105*(1-ss(t,0,.55)),t=>coat.clone().lerp(bib,ss(t,.59,.66)),16,14)
-    paw(s,.37,zz-.056)
-   }else{
-    body.oval(.574*s,.598,-.342,.431,.605,.798,marking,-.32,36,21)
-    if(sitting)body.oval(.608*s,.185,.191,.264,.181,.48,bib)
-   }
-  }
-  body.finish()
   // Rounded kitten cheeks, a white blaze and tapered tabby markings.
   function mask(X,Y,Z){
    const c=coat.clone(),u=abs(X),front=ss(Z,.05,.5)
@@ -162,14 +151,19 @@ window.createCampusCats=function({scene,camera,floor,court}){
   face.oval(-.016,-.145,.842,.034,.011,.01,pink)
   face.strand([[0,-.19,.823],[0,-.236,.824]],.011,ink,3)
   face.finish()
-  const plume=batch(tail)
-  tail.position.set(0,standing?1.6:.23,standing?-1.26:-.83)
-  const path=standing?[[0,0,0],[.04,.48,-.674],[.21,1.51,-.91],[.604,2.07,-.874],[.995,2.04,-.629],[1.1,1.79,-.58]]:
-   [[0,.08,0],[.71,.03,-.58],[1.2,.01,.235],[1.17,.003,1.13],[.914,.004,1.792],[.426,.001,2.16]]
-  const tailColor=t=>coat.clone().lerp(stripe,sitting?0:.88*ss(cos(32*t),-.26,.3)).lerp(bib,ss(t,.865,.904))
-  plume.strand(path,t=>.196+.028*sin(t*PI)-.042*t,tailColor,88,16)
-  plume.oval(...path.at(-1),.155,.155,.155,bib)
-  plume.finish()
+  // Blend between an upright travelling tail and a curled resting tail.
+  const standingPath=[[0,1.6,-1.26],[.04,2.08,-1.93],[.21,3.11,-2.17],[.604,3.67,-2.134],[.995,3.64,-1.89],[1.1,3.39,-1.84]]
+  const curledPath=[[0,.31,-.83],[.71,.26,-1.41],[1.2,.24,-.595],[1.17,.233,.3],[.914,.234,.96],[.426,.231,1.33]]
+  function plume(path){
+   const b=batch(tail)
+   b.strand(path,t=>.196+.028*sin(t*PI)-.042*t,t=>coat.clone().lerp(stripe,sitting?0:.88*ss(cos(32*t),-.26,.3)).lerp(bib,ss(t,.865,.904)),68,12)
+   b.oval(...path.at(-1),.155,.155,.155,bib)
+   return b.finish()
+  }
+  const hair=plume(standingPath),curl=plume(curledPath)
+  for(const attr of ['position','normal'])hair.geometry.morphAttributes[attr]=[curl.geometry.attributes[attr]]
+  hair.updateMorphTargets();tail.remove(curl)
+  for(const leg of legs)patches.push([leg.s*leg.X,leg.front?1:-1,.77,.97])
   // Combine the soft body and paw contacts into one transparent draw.
   const xy=[],uv=[],ix=[],geo=new T.BufferGeometry()
   for(const [x,z,w,d] of patches){
@@ -183,34 +177,113 @@ window.createCampusCats=function({scene,camera,floor,court}){
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geo.setIndex(ix)
   root.add(new T.Mesh(geo,shade))
-  return {root,torso,head,eyes,ears,tail,id,h,standing,loaf}
+  return {root,torso,head,eyes,ears,tail,id,h,standing,sitting,loaf,ribs,chest,legs,hair,geo,home:root.position.clone(),rest:standing?0:1,stride:0,travel:0,wait:1.7+id,goal:null,watch:false,call:0}
  }
  const cats=[
   make(0,'静湖南岸 · 橘狸',34.37,11.69,-1.12,0xf3a14e,0xb55529,0x94cf97),
   make(1,'中山图书馆 · 黑白猫',...court(-9.42,65.72),.56,0x383546,0x201e2a,0xfec650),
   make(2,'第一教学楼 · 银狸',37.54,37.44,2.42,0x9b9da9,0x464454,0x81cdef)
  ]
- return function updateCats(time,phase){
+ const wrap=a=>Math.atan2(sin(a),cos(a))
+ const eyePos=v()
+ // Bounds are deliberately inside the rail, plaza curb and teaching-hall steps.
+ const radii=[[2.6,.72],[2.2,2.06],[2.3,1.74]]
+ function permitted(c,x,z,ev){
+  const [rx,rz]=radii[c.id]
+  if(((x-c.home.x)/rx)**2+((z-c.home.z)/rz)**2>1)return false
+  if(ev&&Math.hypot(x-ev.location.x,z-ev.location.z)<1.1)return false
+  for(const s of [-1,1])for(const t of [-1,1]){
+   const X=x+.21*s,Z=z+.21*t
+   if(!allowed(X,Z)||abs(floor(X,Z)-c.home.y)>.055)return false
+  }
+  return true
+ }
+ function pick(c,ev){
+  const [rx,rz]=radii[c.id],pos=c.root.position
+  for(let j=0;j<12;j++){
+   const x=c.home.x+(Math.random()*2-1)*rx,z=c.home.z+(Math.random()*2-1)*rz
+   if(Math.hypot(x-pos.x,z-pos.z)>.8&&permitted(c,x,z,ev))return {x,z}
+  }
+  c.wait=1
+ }
+ function update(time,phase,dt,player,actor,ev,interaction){
   light.value=[.155,.33,.13][phase]
-  for(const {root,torso,head,eyes,ears,tail,id,h,standing,loaf} of cats){
-   const dx=camera.position.x-root.position.x,dz=camera.position.z-root.position.z,d2=dx*dx+dz*dz
-   root.visible=d2<42*42
-   if(!root.visible||d2>22*22)continue
-   const t=time+id*4.2,breath=sin(t*2.88)
-   const angle=Math.atan2(dx,dz)-root.rotation.y
-   const attention=(1-ss(d2,4,60))*ss(cos(angle),-.38,.55)
-   const look=clamp(Math.atan2(sin(angle),cos(angle)),-.62,.62)
-   const pitch=clamp(Math.atan2(camera.position.y-root.position.y-h*root.scale.y,sqrt(d2)),-.16,.35)
-   head.rotation.set(-pitch*attention+.039*sin(t*1.25),look*attention+.207*sin(.85*t)*(1-attention),.054*sin(t*1.17),'YXZ')
-   head.position.y=h+.012*breath
-   torso.scale.y=1+.008*breath
-   tail.rotation.y=sin(t*1.57)*(standing?.31:.087)
-   tail.rotation.z=standing?.135*sin(t*1.84):0
+  if(actor?.root.visible){
+   actor.girl.bones.head.getWorldPosition(eyePos)
+   eyePos.y+=.075
+  }else eyePos.set(player.x,floor(player.x,player.z)+1.50,player.z)
+  for(const c of cats){
+   const {root,torso,head,eyes,ears,tail,id,h,standing,sitting,loaf,ribs,chest,legs,hair,geo}=c
+   const pos=root.position,dist=Math.hypot(player.x-pos.x,player.z-pos.z)
+   root.visible=camera.position.distanceToSquared(pos)<42*42
+   if(dist>24){c.watch=false;c.call=max(0,c.call-dt);continue}
+   const focus=interaction?.cat===c,pet=focus?interaction.pet:0,eat=focus?interaction.eat:0
+   const dx=eyePos.x-pos.x,dz=eyePos.z-pos.z
+   const watch=focus||(!ev?.riding&&dist<(c.watch?3.65:3.16))
+   c.call=max(0,c.call-dt)
+   if(watch){
+    if(!c.watch&&!c.call){meow(id,dist);c.call=14}
+    c.goal=null;c.wait=2.25
+   }else if(!c.goal&&(c.wait-=dt)<=0)c.goal=pick(c,ev)
+   c.watch=watch
+   const aim=watch?Math.atan2(dx,dz):c.goal?Math.atan2(c.goal.x-pos.x,c.goal.z-pos.z):root.rotation.y
+   const delta=wrap(aim-root.rotation.y)
+   const turning=abs(delta)>.25
+   const resting=!standing&&!c.goal&&!turning&&!eat&&!focus
+   c.rest=clamp(c.rest+dt*(resting?1.5:-2.3),0,1)
+   const rest=ss(c.rest,0,1),sit=sitting?rest:0,tuck=loaf?rest:0
+   const step=clamp(delta,-dt*2.55,dt*2.55)*(1-rest*.75)
+   root.rotation.y=wrap(root.rotation.y+step)
+   let moved=0
+   if(c.goal&&abs(delta)<.43&&rest<.12){
+    const d=Math.hypot(c.goal.x-pos.x,c.goal.z-pos.z)
+    const r=min(dt*(.395+.039*id),d),x=pos.x+r*sin(root.rotation.y),z=pos.z+r*cos(root.rotation.y)
+    if(d<.055||!permitted(c,x,z,ev)){c.goal=null;c.wait=3+Math.random()*4}
+    else {pos.set(x,floor(x,z),z);moved=r}
+   }
+   const t=time+id*4.2
+   c.travel+=2*PI*(moved+abs(step)*.108)/.462
+   const gait=moved>0?1:turning?.48:0
+   c.stride+=(gait-c.stride)*(1-Math.exp(-dt*13))
+   const stride=c.stride*(1-rest),bounce=stride*.038*cos(2*c.travel)
+   torso.position.y=bounce;torso.scale.y=1+.008*sin(t*2.88)
+   ribs.position.set(0,1.48-.08*sit-.67*tuck,-.055-.09*sit-.13*tuck)
+   ribs.rotation.x=-.04-.89*sit+.12*eat
+   ribs.scale.set(1+.22*tuck,1+.08*tuck,1-.13*sit)
+   chest.position.set(0,1.79-.09*sit-1.09*tuck-.57*eat,1.01-.68*sit+.24*eat)
+   chest.rotation.x=.26-.02*sit+.58*eat
+   for(let i=0;i<legs.length;i++){
+    const {pivot,front,s,X,L}=legs[i]
+    const ph=c.travel+(s<0?PI:0)+(front?0:PI*.7)
+    const swing=sin(ph)*stride,up=pow(max(0,cos(ph)),1.55)*stride
+    const z=front?1.01-.27*sit+.19*tuck:-1.016+.65*sit+.39*tuck
+    const k=front?1-.66*tuck:1-.43*sit-.52*tuck
+    const angle=(front?-.61:-.68)*swing
+    pivot.rotation.x=angle
+    pivot.position.set(s*(X+(front?0:.18*rest)),L*k*cos(angle)+.172*up,z)
+    pivot.scale.set(1+(!front?.33*rest:0),k,1+(!front?.31*rest:0))
+    const points=geo.attributes.position,offset=z-L*k*sin(angle)+.06
+    for(let j=0;j<4;j++)points.setXYZ(4+i*4+j,pivot.position.x+(j>=2?.38:-.38),.065,offset+(j%2?.49:-.49))
+   }
+   geo.attributes.position.needsUpdate=true
+   hair.morphTargetInfluences[0]=rest
+   tail.rotation.y=sin(t*1.57)*(.22-.16*rest)+pet*.13*sin(t*5)
+   tail.rotation.z=(1-rest)*.135*sin(t*1.84)
+   const nod=sin(t*10)*eat
+   head.position.set(0,2.37+(h-2.37)*rest+.012*sin(t*2.88)-1.32*eat+.065*nod+.054*pet,1.42-.87*sit+.23*eat)
+   const look=clamp(wrap(aim-root.rotation.y),-.78,.78)
+   const pitch=clamp(Math.atan2(eyePos.y-pos.y-head.position.y*.104,Math.hypot(dx,dz)),-.1,.76)
+   const targetPitch=(watch?-pitch:-.044)*(1-eat)+.64*eat+.06*nod
+   const ease=1-Math.exp(-dt*9)
+   c.pitch=(c.pitch||0)+(targetPitch-(c.pitch||0))*ease
+   c.gaze=(c.gaze||0)+((watch?look:.163*sin(.85*t))-(c.gaze||0))*ease
+   head.rotation.set(c.pitch+.028*sin(t*1.25),c.gaze,.048*sin(t*1.17)+.12*pet,'YXZ')
    const blink=ss(abs((t+2.1)%(4.13+id*.19)-1.64),.017,.133)
    for(let i=0;i<2;i++){
-    eyes[i].scale.y=.054+.946*blink*(loaf?.8:1)
-    ears[i].rotation.z=(i?-1:1)*.222*pow(max(0,sin(t*1.45+2*i)),26)
+    eyes[i].scale.y=.054+.946*blink*(1-.19*tuck)*(1-.94*pet)*(1-.4*eat)
+    ears[i].rotation.z=(i?-1:1)*(.222*pow(max(0,sin(t*1.45+2*i)),26)+.22*pet)
    }
   }
  }
+ return {cats,update}
 }
