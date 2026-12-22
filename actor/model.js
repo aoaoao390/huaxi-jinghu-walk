@@ -24,6 +24,9 @@ export async function loadModel(renderer,camera,surface,config,weather){
  const jog=gltf.animations.find(a=>a.name===config.run)
  const run=mixer.clipAction(jog).play().setEffectiveWeight(0)
  const walkLength=clip.duration*config.speed,runLength=jog.duration*config.runSpeed
+ // Each full mocap cycle contains two footfalls. Limit the blended cycle,
+ // not just the distance term, so the shorter walk stride cannot spike at launch.
+ const maxRunHz=(config.runStepsPerMinute??180)/120
  const stand=mixer.clipAction(gltf.animations.find(a=>a.name==='Idle')).play()
  // Breathing layered on top of the sampled chest rotations.
  const axis=new T.Vector3(1,0,0),breath=new T.Quaternion()
@@ -103,10 +106,9 @@ export async function loadModel(renderer,camera,surface,config,weather){
    let mix=st.mix=T.MathUtils.clamp(requested+(offset+delta)*decay,0,1)
    if(stride<1||Math.abs(mix-requested)<.0002){st.mix=mix=requested;st.pace=0}
    const running=mix*st.mvS
-   // Keep the mocap cadence from accelerating 2.46x at the new world sprint speed.
-   // Only extend the cadence above the original jog; preserve regular walking.
-   const travel=Math.min(speed/(.19+.81*stride),stride<1?config.speed*1.35:config.runSpeed*1.44)
-   let frequency=travel/T.MathUtils.lerp(walkLength,runLength,mix)
+   const travel=speed/(.19+.81*stride)
+   const limit=stride<1?1.35/clip.duration:T.MathUtils.lerp(1/clip.duration,maxRunHz,mix)
+   let frequency=Math.min(limit,travel/T.MathUtils.lerp(walkLength,runLength,mix))
    if(st.mvS<.999)frequency=Math.max(frequency,.54/clip.duration*T.MathUtils.smoothstep(speed,0,.34))
    if(st.mvS===0){walk.time=run.time=0;frequency=0}
    walk.timeScale=frequency*clip.duration
@@ -160,7 +162,10 @@ export async function loadModel(renderer,camera,surface,config,weather){
    const br=Math.sin(time*1.45)*(1-st.mvS*.7)
    bones.chest.quaternion.multiply(breath.setFromAxisAngle(axis,br*.014))
    bones.upperChest.quaternion.multiply(breath.setFromAxisAngle(axis,br*.01))
-   adapt(p.x,y,p.z,stride,dt,snap)
+   // Feed only the surplus travel into the existing foot IK. Keep ordinary
+   // walk, jog, braking and stair contacts on their original calibration.
+   const surplus=running*running*Math.max(0,speed/Math.max(frequency,1/jog.duration)-runLength)
+   adapt(p.x,y,p.z,stride,dt,snap,surplus)
    umbrella?.apply(dt,time,running,snap)
    look(dt,snap,vx,vz)
  }

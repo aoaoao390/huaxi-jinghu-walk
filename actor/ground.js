@@ -91,7 +91,7 @@ export function groundAdapter(girl,surface,legs){
    leg.last=best
    anchor.copy(patch).add(shift)
  }
- return function adapt(x,y,z,compress,delta,snap){
+ return function adapt(x,y,z,compress,delta,snap,surplus=0){
   const root=girl.root
   root.position.y=y+girl.groundOffset*root.scale.y
   root.updateMatrixWorld(true)
@@ -108,6 +108,22 @@ export function groundAdapter(girl,surface,legs){
    target.copy(c).addScaledVector(u,reach);target.y+=dh
    if(compress===1&&shoe)pin(leg,delta,snap)
    else leg.last=-1
+   if(compress===1&&surplus>.001){
+     // In this clip the left foot passes under the hips at 32% of the
+     // cycle, the right half a cycle later. Sweep back through support.
+     const action=girl.A.run
+     const phase=action.time/action.getClip().duration
+     const offset=phase-(leg===chains[0]?.32:.82)
+     const d=offset-Math.round(offset)
+     const fade=1-T.MathUtils.smoothstep(Math.abs(d),.085,.25)
+     const sweep=-.165*Math.tanh(d*surplus/.165)*fade
+     target.addScaledVector(u,sweep)
+     // Release the sole at the reach limit rather than pulling the pelvis down.
+     const len=a.distanceTo(b)+b.distanceTo(c)
+     const dx=target.x-a.x,dz=target.z-a.z
+     const low=a.y-Math.sqrt(Math.max(0,len*len-dx*dx-dz*dz))
+     target.y=Math.max(target.y,low)
+   }
    if(compress<1&&shoe&&surface.tread){
      const pos=shoe.geometry.attributes.position
      let lo=Infinity,hi=-Infinity,base=Infinity

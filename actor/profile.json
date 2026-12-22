@@ -38,6 +38,7 @@
   "groundOffset": 0.017,
   "run": "Run",
   "runSpeed": 2.6,
+  "runStepsPerMinute": 180,
   "armBlend": [
     [
       [
