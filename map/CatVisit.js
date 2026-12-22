@@ -52,19 +52,21 @@ window.createCatVisit=function(host){
    restore()
    root.visible=true;root.position.set(0,0,0);root.quaternion.identity()
    const bend=.62+.15*reach+.32*drop
+   // Capture planted feet before lowering the pelvis. Close the stance early.
+   const feet=[pos(bones.get('L_Foot')),pos(bones.get('R_Foot'))]
    orient(hips,pitch(.035*w))
    const base=pos(hips)
-   hips.position.add(vec(0,.399-.026*drop,-.108).sub(base).multiplyScalar(w))
+   hips.position.add(vec(0,.338-.014*drop,-.116).sub(base).multiplyScalar(w))
    for(const n of ['Spine','Chest','UpperChest'])orient(bones.get('C_'+n),pitch(bend*w))
    orient(bones.get('C_Neck'),pitch(.48*w))
    orient(bones.get('C_Head'),pitch((standby?.15:.51+.15*drop)*w))
    for(const s of [1,-1]){
     const limb=n=>bones.get((s===1?'L_':'R_')+n)
-    const ankle=limb('Foot'),target=pos(ankle).lerp(vec(s*.133,.099,-.054),w)
+    const ankle=limb('Foot'),target=feet[s===1?0:1].lerp(vec(s*.041,.099,-.054),ss(w,0,.65))
     target.y=.099
-    solve(limb('UpperLeg'),limb('LowerLeg'),ankle,target,vec(s*.33,0,1),vec(0,-1,0))
+    solve(limb('UpperLeg'),limb('LowerLeg'),ankle,target,vec(-s*.146,0,1),vec(0,-1,0))
     orient(ankle,quat());orient(limb('ToeBase'),quat())
-    const hand=limb('Hand'),handPos=vec(s*.226,.461,.238)
+    const hand=limb('Hand'),handPos=vec(s*.117,.451,.238)
     if(s===-1){
      handPos.lerp(vec(-.017,.355+.005*sin(stroke*2),.448+.036*sin(stroke)),reach)
      handPos.lerp(vec(-.04,.215,.365),drop)
