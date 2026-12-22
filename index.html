@@ -1885,7 +1885,7 @@ function autoWalk(active){
 }
 $('auto').onclick=()=>autoWalk(!tour);
 // World metres per second, independent of camera mode and model readiness.
-const motion=Object.freeze({walk:2.5,run:5,ride:7})
+const motion=Object.freeze({walk:1.5,run:5,ride:7})
 const actorSpeed=()=>motion.walk*(.19+.81*terrainFactor(p.x,p.z))
 function move(dt){
  if(openMap()||flying)return;
