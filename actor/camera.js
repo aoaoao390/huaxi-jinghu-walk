@@ -1,4 +1,5 @@
-export function followCamera(cam,allowed,config){
+// The camera is available before the VRM and actor modules finish loading.
+window.followCamera=function(cam,allowed,config={distance:3.5,height:1.1,pitchBias:.265}){
  const {distance,height,pitchBias}=config
  // Add an elevation offset to the orbit without modifying the player's look input.
  const offsets=[0,.245,-.185]

@@ -2,7 +2,7 @@ import { toonLoader,appearance } from './appearance.js'
 import { umbrellaRig } from './umbrella.js'
 import { groundAdapter } from './ground.js'
 const T=globalThis.THREE
-export async function loadModel(renderer,camera,surface,config,weather){
+export async function loadModel(renderer,camera,surface,config,weather,motion){
  const gltf=await toonLoader().loadAsync(config.model)
  const model=gltf.scene,root=new T.Group(),parts=[]
  root.add(model);root.scale.setScalar(config.scale)
@@ -23,6 +23,8 @@ export async function loadModel(renderer,camera,surface,config,weather){
  const walk=mixer.clipAction(clip).play().setEffectiveWeight(0)
  const jog=gltf.animations.find(a=>a.name===config.run)
  const run=mixer.clipAction(jog).play().setEffectiveWeight(0)
+ // Keep the source stride lengths separate from the speed that selects the gait.
+ const walkSpeed=motion?.walk??config.speed,runSpeed=motion?.run??config.runSpeed
  const walkLength=clip.duration*config.speed,runLength=jog.duration*config.runSpeed
  // Each full mocap cycle contains two footfalls. Limit the blended cycle,
  // not just the distance term, so the shorter walk stride cannot spike at launch.
@@ -97,7 +99,7 @@ export async function loadModel(renderer,camera,surface,config,weather){
    root.position.set(p.x,y,p.z);root.rotation.y=st.yaw
    // Run and Walk have left contact at the same normalized phase.
    // Blend using measured speed so a blocked character cannot run in place.
-   const requested=stride<1?0:T.MathUtils.smoothstep(speed,config.speed*1.025,config.runSpeed)
+   const requested=stride<1?0:T.MathUtils.smoothstep(speed,walkSpeed*1.025,runSpeed)
    // Critically damped gait selection. Preserve phase on both clips even as
    // stride changes. A resting walker starts at mid-swing, independent of time spent idle.
    const omega=23,decay=Math.exp(-omega*dt),offset=st.mix-requested
@@ -107,7 +109,7 @@ export async function loadModel(renderer,camera,surface,config,weather){
    if(stride<1||Math.abs(mix-requested)<.0002){st.mix=mix=requested;st.pace=0}
    const running=mix*st.mvS
    const travel=speed/(.19+.81*stride)
-   const limit=stride<1?1.35/clip.duration:T.MathUtils.lerp(1/clip.duration,maxRunHz,mix)
+   const limit=stride<1?1.35/clip.duration:T.MathUtils.lerp(Math.min(maxRunHz,1.33),maxRunHz,mix)
    let frequency=Math.min(limit,travel/T.MathUtils.lerp(walkLength,runLength,mix))
    if(st.mvS<.999)frequency=Math.max(frequency,.54/clip.duration*T.MathUtils.smoothstep(speed,0,.34))
    if(st.mvS===0){walk.time=run.time=0;frequency=0}
@@ -169,5 +171,5 @@ export async function loadModel(renderer,camera,surface,config,weather){
    umbrella?.apply(dt,time,running,snap)
    look(dt,snap,vx,vz)
  }
- return {root,st,girl,umbrella,look,speed:config.speed,update}
+ return {root,st,girl,umbrella,look,speed:walkSpeed,update}
 }

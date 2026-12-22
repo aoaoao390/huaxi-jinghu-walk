@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <link rel="modulepreload" href="actor/BufferGeometryUtils.js" fetchpriority="high">
-<link rel="modulepreload" href="actor/scooter.js?v=park1&amp;try=0" fetchpriority="high">
+<link rel="modulepreload" href="actor/scooter.js?v=move25&amp;try=0" fetchpriority="high">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=auto"><meta name="description" content="沿静湖步道走到中山图书馆，登上馆前石阶，漫步第一、第二教学楼。支持手机触控、键盘和自动漫步。"><title>静湖漫步 · 全景版 · 重庆理工大学花溪校区</title><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzIxNTY0YyIvPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y5ZWZkNiIgc3Ryb2tlLXdpZHRoPSIyIiBkPSJNNCAxMUwxNiA2TDI4IDExTTcgMTFWMjBNMTMgMTBWMTlNMTkgMTBWMjBNMjUgMTFWMTkiLz48cGF0aCBmaWxsPSJub25lIiBzdHJva2U9IiM4YmNjYmMiIHN0cm9rZS13aWR0aD0iMi40IiBkPSJNNCAyNFExMCAyMSAxNiAyNFQyOCAyNCIvPjwvc3ZnPg==">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#9ac5d7;color:white;font:14px "Microsoft YaHei",sans-serif;user-select:none;touch-action:none;overflow:hidden}body>canvas,#ui,#fade{position:fixed;inset:0}body>canvas{cursor:grab}body>canvas:active{cursor:grabbing}
@@ -141,6 +141,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 <script src="map/CampusCats.js"></script>
 <script src="map/LifeZone.js"></script>
 <script src="map/TeachingZone.js"></script>
+<script src="actor/camera.js?v=move25"></script>
 <script>'use strict';
 const T=THREE, $=id=>document.getElementById(id), V=T.Vector3, PI=Math.PI, TAU=2*PI,{sin,cos,atan2,sqrt,hypot,abs,min,max}=Math, clamp=(x,a,b)=>min(b,max(a,x));
 let seed=809215;
@@ -1805,7 +1806,9 @@ function autoWalk(active){
  }
 }
 $('auto').onclick=()=>autoWalk(!tour);
-const sprintSpeed=6.4
+// World metres per second, independent of camera mode and model readiness.
+const motion=Object.freeze({walk:2.5,run:5,ride:7})
+const actorSpeed=()=>motion.walk*(.19+.81*terrainFactor(p.x,p.z))
 function move(dt){
  if(openMap()||flying)return;
  let turn=held('ArrowLeft')-held('ArrowRight')+held('KeyQ')-held('KeyE');
@@ -1813,7 +1816,7 @@ function move(dt){
  let dx=held('KeyD')-held('KeyA')+stickX,dz=held('KeyS')-held('KeyW')+held('ArrowDown')-held('ArrowUp')+stickY;
  if(tour&&(dx||dz||turn))autoWalk(false);
  if(tour){
- let delta=min(left,inThird()?tourIncrement(dt):dt*3.15/lengthTour);left-=delta;aTour+=delta;[p.x,p.z]=onTour(aTour);
+ let delta=min(left,tourIncrement(dt));left-=delta;aTour+=delta;[p.x,p.z]=onTour(aTour);
  let [x,z]=onTour(aTour+9/lengthTour),target=atan2(p.x-x,p.z-z)+.11,lookUp=.008;
  for(let [cx,cz,gate,angle] of [[33,36,77,.225],[hall2X,23,49,.275]]){
  let weight=clamp((20-hypot(p.x-cx,p.z-cz))*.065,0,1);weight*=weight*(3-2*weight);if(cx===hall2X)weight*=clamp((p.z-12)/7,0,1);
@@ -1839,8 +1842,8 @@ function move(dt){
  return
  }
  const sprint=held('ShiftLeft')||held('ShiftRight')
- const speed=(sprint?sprintSpeed:inThird()?controller.speed(p):coarse?4.5:3.15)/max(1,hypot(dx,dz))
- const k=1-Math.exp(-(sprint||!inThird()?14:6)*dt)
+ const speed=(sprint?motion.run:actorSpeed())/max(1,hypot(dx,dz))
+ const k=1-Math.exp(-(sprint?14:10)*dt)
  sx+=((dx*cos(p.yaw)+dz*sin(p.yaw))*speed-sx)*k;
  sz+=((dz*cos(p.yaw)-dx*sin(p.yaw))*speed-sz)*k;
  let px=p.x,pz=p.z;
@@ -1888,7 +1891,8 @@ soleSurface.tread=function(x,z,half){
 }
 
 let avatar=null,controller=null,third=true,resetFollow=true
-const inThird=()=>avatar&&third&&!flying
+let chase=window.followCamera(cam,allowed),actorFailed=false
+const inThird=()=>third&&!flying
 let heightIndex=0,initialWeather='light'
 const heightLabels=['标准机位','高机位','低机位']
 function syncViewHeight(){
@@ -1898,15 +1902,14 @@ function syncViewHeight(){
  button.setAttribute('aria-label',button.title)
  $('heightText').textContent=label
  $('heightMark').style.transform='translateY('+[0,-5,5][heightIndex]+'px)'
- controller?.camera.setLevel(heightIndex)
+ chase.setLevel(heightIndex)
 }
 $('viewHeight').onclick=()=>{
  if(!inThird())return
  heightIndex=(heightIndex+1)%heightLabels.length
  syncViewHeight();dirty=true;pop('第三人称 · '+heightLabels[heightIndex])
 }
-const actorSpeed=()=>controller.speed(p)
-const follow=()=>controller.camera.apply(p)
+const follow=()=>chase.apply(p)
 function showEV(){
  const riding=ev.riding
  const hide=flying||openMap()||tour||(!riding&&ev.distance(p)>2.65)
@@ -1962,14 +1965,19 @@ function playerStep(dt){
   }
   if(avatar)avatar.root.visible=!!inThird()
   if(inThird()){
-   controller.camera.track(standHeight(p.x,p.z),resetFollow,dt)
-   ev.ridePose(dt,resetFollow)
+   chase.track(standHeight(p.x,p.z),resetFollow,dt)
+   if(avatar)ev.ridePose(dt,resetFollow)
   }
   resetFollow=!inThird()
   showEV();return
  }
  if(ev)showEV()
- if(!controller)return move(dt)
+ if(!controller){
+  move(dt)
+  if(inThird())chase.track(standHeight(p.x,p.z),resetFollow,dt)
+  resetFollow=!inThird()
+  return
+ }
  controller.step(p,dt,elapsed,move,!!inThird(),resetFollow)
  resetFollow=false
 }
@@ -1979,8 +1987,8 @@ async function loadEV(){
  if(loadingEV||ev)return
  loadingEV=true
  try{
-  const {createScooter}=await import('./actor/scooter.js?v=park1&try='+evAttempts)
-  ev=createScooter({scene,standHeight,allowed,terrainFactor,spawn:evSpawn},avatar)
+  const {createScooter}=await import('./actor/scooter.js?v=move25&try='+evAttempts)
+  ev=createScooter({scene,standHeight,allowed,terrainFactor,motion,spawn:evSpawn},avatar)
   if(findWhenReady||view==='scooter')findEV()
  }catch(e){
   console.error(e)
@@ -1989,14 +1997,25 @@ async function loadEV(){
  }finally{loadingEV=false}
 }
 loadEV()
-import('./actor/controller.js?v=park1').then(async ({createController})=>{
- const host={renderer,cam,weather,surface:soleSurface,standHeight,allowed,terrainFactor}
- controller=await createController(host,'./profile.json')
- avatar=controller.actor
- scene.add(avatar.root);syncViewHeight()
- ev?.attach(avatar)
- window.campusActor={avatar,controller}
-}).catch(e=>{console.error(e.stack);pop('角色载入失败，保留第一人称')})
+async function loadActor(){
+ actorFailed=false
+ try{
+  const {createController}=await import('./actor/controller.js?v=move25')
+  const host={renderer,cam,weather,surface:soleSurface,standHeight,allowed,terrainFactor,motion}
+  controller=await createController(host,'./profile.json')
+  chase=controller.camera;resetFollow=true
+  avatar=controller.actor
+  avatar.root.visible=inThird()
+  scene.add(avatar.root);syncViewHeight()
+  ev?.attach(avatar)
+  window.campusActor={avatar,controller}
+ }catch(e){
+  console.error(e.stack)
+  actorFailed=true;third=false;syncViewHeight()
+  pop('角色载入失败，按 C 重试')
+ }
+}
+loadActor()
 function tourIncrement(dt){
  const stride=dt*actorSpeed()
  let dx=stride/lengthTour
@@ -2426,8 +2445,12 @@ addEventListener('keydown',e=>{
   startAudio()
  }
  if(mixPanel.open)return
- if(e.code==='KeyC'&&avatar&&!e.repeat&&!flying&&!openMap()){
-   third=!third;syncViewHeight();resetFollow=true;dirty=true;pop(third?'第三人称':'第一人称')
+ if(e.code==='KeyC'&&!e.repeat&&!flying&&!openMap()&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!$('qualityBox')?.open&&!$('weatherPanel')?.open){
+   third=!third
+   if(third&&actorFailed)loadActor()
+   syncViewHeight();resetFollow=true;dirty=true
+   pop(third?(avatar?'第三人称':'第三人称 · 角色加载中'):'第一人称')
+   return
  }
  if(e.code==="F3"){e.preventDefault();if(!e.repeat)monitor.toggle();return}if($('qualityBox')?.open||$('weatherPanel')?.open)return;
  if(e.ctrlKey||e.metaKey||e.altKey)return;
@@ -2473,6 +2496,7 @@ weather.select(initialWeather);
 weather.cloud=WeatherSystem.profiles[initialWeather][1];
 weather.mist=WeatherSystem.profiles[initialWeather][2];
 mountWeatherPanel(weather,resetInput);syncViewHeight();
+chase.track(standHeight(p.x,p.z),true,0)
 render();requestAnimationFrame(animate)
 
 </script></body></html>

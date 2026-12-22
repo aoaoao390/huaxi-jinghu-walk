@@ -212,7 +212,7 @@ export function createScooter(host,actor){
   return true
  }
  function step(p,dt,throttle,turn){
-  const goal=throttle>=0?throttle*5.55:throttle*1.65
+  const goal=throttle>=0?throttle*host.motion.ride:throttle*1.65
   const accel=goal*velocity<0?6.8:Math.abs(goal)<Math.abs(velocity)?4.6:2.6
   velocity+=clamp(goal-velocity,-dt*accel,dt*accel)
   steer+=(turn-steer)*(1-Math.exp(-dt*12))
