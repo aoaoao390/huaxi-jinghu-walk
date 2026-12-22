@@ -84,7 +84,7 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 </div>
 <button id="exit" class="glass" hidden>↩</button>
 <div id="panel" hidden><section id="card"><h2>校园导览</h2><div id="route"><span id="visitText"></span><br><button id="findEV"><svg viewBox="0 0 24 24"><path d="M14 0 3 14h7L9 24 21 9h-8z"/></svg><span id="evLocation">图书馆旁 · 共享电动车</span></button></div><button id="close" aria-label="关闭">×</button><canvas width="1260" height="1680" id="map"></canvas><div id="places"></div><p style="font-size:11px">示意导览 · 水岸与路径参考 <a style="color:inherit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap 贡献者</a> · <a href="https://gis.cqut.edu.cn/huaxi/?scene_id=38011670" target="_blank" style="color:inherit" rel="noopener">校方全景 ↗</a></p></section></div>
-<audio id="piano" loop preload="none" src="assets/piano.mp3"></audio>
+<audio id="piano" loop preload="auto" src="assets/piano.mp3?v=trim1"></audio>
 <dialog id="mixPanel" aria-label="声音设置">
 <header>声音设置<button id="mixClose" aria-label="关闭声音设置"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
 <label for="musicLevel">背景音乐<output id="musicPct" for="musicLevel"></output></label>
@@ -1758,6 +1758,7 @@ function help(){clearTimeout(helpTimer);$('help').style.opacity=1;helpTimer=setT
 if(coarse)$('help').textContent='左侧摇杆散步 · 滑动转向 · 顶部箭头切换机位';$('info').onclick=help;help();
 function place(i){
  if(ev?.riding)ev.exit(p,true);
+ if(i===1||i===4)ev?.returnHome() // Library entrance or fountain via map
  let [,x,z,yaw,pitch]=destinations[i];Object.assign(p,{x,z,yaw,pitch});sx=sz=0;bob=0;dirty=true;area()
 }
 function area(){
@@ -1931,9 +1932,9 @@ function useEV(){
 }
 $('rideEV').onclick=useEV
 function findEV(){
- if(!ev){findWhenReady=true;return}
+ if(!ev){findWhenReady=true;pop('正在载入共享电动车…');loadEV();return}
  if(ev.riding)return
- const spot=ev.side()
+ const spot=ev.side()||ev.returnHome()
  if(!spot){pop('车旁没有可站立的位置');return}
  if(openMap())toggle()
  birdView(false);autoWalk(false)
@@ -1942,9 +1943,8 @@ function findEV(){
 }
 $('findEV').onclick=findEV
 function playerStep(dt){
- if(!controller)return move(dt)
- ev.tick(p,dt)
- if(ev.riding){
+ ev?.tick(p,dt)
+ if(ev?.riding){
   const paused=flying||openMap()||$('mixPanel').open||$('qualityBox')?.open||$('weatherPanel')?.open
   if(!paused){
    const throttle=clamp(held('KeyW')+held('ArrowUp')-held('KeyS')-held('ArrowDown')-stickY,-1,1)
@@ -1957,7 +1957,7 @@ function playerStep(dt){
    if(!drag&&(throttle||turn||ev.speed>.05))p.yaw+=atan2(sin(diff),cos(diff))*(1-Math.exp(-dt*12))
    if(ev.speed>.01)area()
   }
-  avatar.root.visible=!!inThird()
+  if(avatar)avatar.root.visible=!!inThird()
   if(inThird()){
    controller.camera.track(standHeight(p.x,p.z),resetFollow,dt)
    ev.ridePose(dt,resetFollow)
@@ -1965,17 +1965,33 @@ function playerStep(dt){
   resetFollow=!inThird()
   showEV();return
  }
- showEV()
+ if(ev)showEV()
+ if(!controller)return move(dt)
  controller.step(p,dt,elapsed,move,!!inThird(),resetFollow)
  resetFollow=false
 }
-import('./actor/controller.js').then(async ({createController,createScooter})=>{
+// The parked scooter and first-person riding don't depend on downloading the VRM.
+let loadingEV=false,evAttempts=0
+async function loadEV(){
+ if(loadingEV||ev)return
+ loadingEV=true
+ try{
+  const {createScooter}=await import('./actor/scooter.js?v=park1&try='+evAttempts)
+  ev=createScooter({scene,standHeight,allowed,terrainFactor,spawn:evSpawn},avatar)
+  if(findWhenReady||view==='scooter')findEV()
+ }catch(e){
+  console.error(e)
+  if(++evAttempts<3)setTimeout(loadEV,1200*evAttempts)
+  else pop('电动车加载失败，请在导览中点共享电动车重试')
+ }finally{loadingEV=false}
+}
+loadEV()
+import('./actor/controller.js?v=park1').then(async ({createController})=>{
  const host={renderer,cam,weather,surface:soleSurface,standHeight,allowed,terrainFactor}
  controller=await createController(host,'./profile.json')
  avatar=controller.actor
  scene.add(avatar.root);syncViewHeight()
- ev=createScooter({...host,scene,spawn:evSpawn},avatar)
- if(findWhenReady||view==='scooter')findEV()
+ ev?.attach(avatar)
  window.campusActor={avatar,controller}
 }).catch(e=>{console.error(e.stack);pop('角色载入失败，保留第一人称')})
 function tourIncrement(dt){
@@ -2274,8 +2290,10 @@ let noiseBuffer;
 function stepSound(){
  let n=audioCtx.createBufferSource(),f=audioCtx.createBiquadFilter(),g=audioCtx.createGain();n.buffer=noiseBuffer;f.frequency.value=360+Math.random()*180;g.gain.setValueAtTime(.24,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.139);n.connect(f).connect(g).connect(master);n.start(0,Math.random());n.stop(audioCtx.currentTime+.16)
 }
-const mixPanel=$('mixPanel'),piano=$('piano'),mixKey='huaxi.mix.v1'
-let musicBus,muted=false,starting=false
+const mixPanel=$('mixPanel'),piano=$('piano'),mixKey='huaxi.mix.v2'
+let musicBus,muted=false
+const title=$('trackName').textContent
+let lastProgress=0,offset=0,failures=0,unlocked=false
 // Only the foreground game plays sound. Also arbitrate between visible windows
 // in browsers that don't report hidden/blur when switching tabs.
 let mixActive=false,mixChannel,lastClaim=0
@@ -2290,18 +2308,22 @@ try{
  mixChannel.onmessage=event=>{if(event.data>lastClaim)pauseMix()}
 }catch{}
 function resumeMix(){
- if(audioCtx&&!document.hidden&&document.hasFocus())startAudio()
+ if(audioCtx&&!document.hidden)startAudio()
 }
-addEventListener('blur',pauseMix)
+// A visible game may lose focus to the address bar, not necessarily another game.
 addEventListener('pagehide',pauseMix)
 addEventListener('focus',resumeMix)
 addEventListener('pageshow',resumeMix)
 document.addEventListener('visibilitychange',()=>document.hidden?pauseMix():resumeMix())
 const channels=['music','ambient']
 try{
- const pref=JSON.parse(localStorage.getItem(mixKey)||'{}')
- for(const key of channels)if(Number.isFinite(pref[key]))$(key+'Level').value=pref[key]
- muted=pref.muted===true
+ // Apply the new 35/30 defaults once, keeping the previous mute choice.
+ const pref=JSON.parse(localStorage.getItem(mixKey)||'{}')||{}
+ for(const key of channels){
+  const slider=$(key+'Level')
+  slider.value=Number.isFinite(pref[key])?pref[key]:slider.defaultValue
+ }
+ muted=(pref.muted??JSON.parse(localStorage.getItem('huaxi.mix.v1')||'{}')?.muted)===true
 }catch{}
 function mixLevels(save=false){
  const vol={muted}
@@ -2323,11 +2345,11 @@ function mixLevels(save=false){
 function startAudio(){
  if(document.hidden||muted||(!$('musicLevel').valueAsNumber&&!$('ambientLevel').valueAsNumber))return
  if(!mixActive){
-  mixActive=true
+  mixActive=true;lastProgress=performance.now()
   lastClaim=performance.timeOrigin+performance.now()
   mixChannel?.postMessage(lastClaim)
  }
- if(!audioCtx){audioCtx=new AudioContext();master=audioCtx.createGain();master.gain.value=0;master.connect(audioCtx.destination);
+ if(!audioCtx){audioCtx=new AudioContext({latencyHint:"interactive"});master=audioCtx.createGain();master.gain.value=0;master.connect(audioCtx.destination);
  noiseBuffer=audioCtx.createBuffer(1,audioCtx.sampleRate*3,audioCtx.sampleRate);let d=noiseBuffer.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=2*Math.random()-1;
  let n=audioCtx.createBufferSource(),f=audioCtx.createBiquadFilter(),g=audioCtx.createGain();n.buffer=noiseBuffer;n.loop=true;f.frequency.value=720;g.gain.value=.081;n.connect(f).connect(g).connect(master);n.start();weather.connect(audioCtx,master,noiseBuffer);setInterval(bird,7400);
 
@@ -2336,13 +2358,42 @@ function startAudio(){
   mixLevels()
  }
  if(audioCtx.state!=='running')audioCtx.resume().catch(()=>{})
- if(piano.paused&&!piano.error&&!starting&&$('musicLevel').valueAsNumber){
-  starting=true
-  piano.play().catch(e=>{
-   if(e.name!=='NotAllowedError'&&e.name!=='AbortError')$('trackName').textContent='音乐加载失败，环境音效仍可用'
-  }).finally(()=>{starting=false})
- }
+ if(!piano.error&&piano.paused&&$('musicLevel').valueAsNumber)playMusic()
 }
+function playMusic(){
+ lastProgress=performance.now()
+ piano.play().catch(e=>{
+  if(e.name==='NotAllowedError')unlocked=false
+  else if(e.name!=='AbortError')$('trackName').textContent='音乐缓冲中，环境音效仍可用'
+ })
+}
+piano.addEventListener('playing',()=>{
+ unlocked=true
+ lastProgress=performance.now()
+ $('trackName').textContent=title
+})
+piano.addEventListener('timeupdate',()=>{
+ if(piano.paused||piano.seeking||!piano.currentTime)return
+ lastProgress=performance.now()
+ offset=piano.currentTime
+ failures=0
+})
+// Keep the existing media element, gain nodes and playback position on reconnect.
+// A pause requested by another game tab, a hidden page or mute must win.
+setInterval(()=>{
+ if(!mixActive||document.hidden||muted||!audioCtx)return
+ if(audioCtx.state!=='running')audioCtx.resume().catch(()=>{})
+ if(!$('musicLevel').valueAsNumber||!navigator.onLine)return
+ const idle=performance.now()-lastProgress
+ if(piano.error||(!piano.paused&&idle>12000)){
+  if(!navigator.onLine||idle<Math.min(30000,1500*2**failures))return
+  failures++
+  $('trackName').textContent='音乐缓冲中，环境音效仍可用'
+  piano.load()
+  if(offset>0)piano.currentTime=offset
+  playMusic()
+ }else if(piano.paused&&unlocked)playMusic()
+},1000)
 function toggleMute(){
  muted=!muted;mixLevels(true);startAudio()
  if(!mixPanel.open)pop(muted?'已静音':'已取消静音')

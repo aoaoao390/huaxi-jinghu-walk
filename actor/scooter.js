@@ -232,6 +232,15 @@ export function createScooter(host,actor){
  }
  return {
   distance,step,
+  attach(loaded){
+   actor=loaded
+   if(restore)restore=mountPose(actor)
+  },
+  returnHome(){
+   if(restore)return
+   park(homeX,homeZ,0)
+   return this.side()
+  },
   blocks(x,z){
    const dx=x-root.position.x,dz=z-root.position.z
    if(Math.abs(dx)>1.1||Math.abs(dz)>1.1)return false
@@ -243,7 +252,7 @@ export function createScooter(host,actor){
   get yaw(){return heading},
   mount(p){
    if(restore||distance(p)>2.65)return false
-   restore=mountPose(actor)
+   restore=actor?mountPose(actor):()=>{}
    p.x=root.position.x;p.z=root.position.z;p.yaw=heading-PI;p.pitch=.026
    return true
   },
@@ -260,7 +269,7 @@ export function createScooter(host,actor){
     Object.assign(p,spot)
    }
    restore();restore=null;park(root.position.x,root.position.z,heading)
-   actor.root.rotation.set(0,heading,0)
+   if(actor)actor.root.rotation.set(0,heading,0)
    return true
   },
   side(){
@@ -272,8 +281,12 @@ export function createScooter(host,actor){
    }
   },
   tick(p,dt){
-   if(restore||distance(p)<8){parked=0;return}
-   if((parked+=dt)>45&&hypot(p.x-homeX,p.z-homeZ)>4)park(homeX,homeZ,0)
+   if(restore||hypot(root.position.x-homeX,root.position.z-homeZ)<.02)return
+   const away=distance(p),home=hypot(p.x-homeX,p.z-homeZ)
+   if(away<4){parked=0;return}
+   parked+=dt
+   // Returning to the library used to suppress respawn indefinitely.
+   if(home>1.45&&(parked>=45||home<8&&away>=8))park(homeX,homeZ,0)
   }
  }
 }

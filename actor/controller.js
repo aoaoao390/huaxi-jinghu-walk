@@ -1,4 +1,3 @@
-export {createScooter} from './scooter.js'
 import {followCamera} from './camera.js'
 import {loadProfile} from './assets.js'
 import {loadModel} from './model.js'
