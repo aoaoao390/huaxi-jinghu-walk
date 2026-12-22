@@ -135,6 +135,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 <script src="weather/WeatherSystem.js"></script>
 <script src="weather/panel.js"></script>
 <script src="map/Sites.js"></script>
+<script src="map/CampusCats.js"></script>
 <script src="map/LifeZone.js"></script>
 <script src="map/TeachingZone.js"></script>
 <script>'use strict';
@@ -2060,7 +2061,7 @@ function passes(){
  lakeVisible=seen;dirty=false
 }
 function render(){
- pose();updateCanopy();U.clock.value=elapsed;lakeside.update();
+ pose();updateCats(elapsed,phase);updateCanopy();U.clock.value=elapsed;lakeside.update();
  sky.position.copy(cam.position);
  teachingZone.focusShadow(flying?p.z:cam.position.z,cam.position.x);
  if(monitor.active)monitor.begin();
@@ -2408,6 +2409,7 @@ canvas.addEventListener('wheel',e=>{if(flying){airDist=clamp(airDist*Math.exp(e.
 const weather=new WeatherSystem({scene,cam,renderer,sky,water,sun,hemi,ambientHDR,lightRig,finish,lampMat,
  ground,cube,libGroup,reflectLake:!!quality.water,waterY:SITE.waterY,mobile:graphics.mobile});
 const lighting=new LightingSystem({...weather.env,U});
+const updateCats=createCampusCats({scene,camera:cam,floor:standHeight,court});
 light();
 weather.select(initialWeather);
 weather.cloud=WeatherSystem.profiles[initialWeather][1];
