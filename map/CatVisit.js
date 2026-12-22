@@ -5,6 +5,7 @@ window.createCatVisit=function(host){
  const vec=(...a)=>new T.Vector3(...a),quat=()=>new T.Quaternion()
  const yaw=a=>quat().setFromAxisAngle(vec(0,1,0),a)
  const pitch=a=>quat().setFromAxisAngle(vec(1,0,0),a)
+ const roll=a=>quat().setFromAxisAngle(vec(0,0,1),a)
  const wrap=a=>Math.atan2(sin(a),cos(a))
  const food=new T.Group(),dish=new T.Group(),pieces=[]
  scene.add(food);food.add(dish);food.visible=false
@@ -48,34 +49,52 @@ window.createCatVisit=function(host){
    orient(b,quat().setFromUnitVectors(axis,line.multiplyScalar(d).sub(joint).normalize()))
   }
   const restore=()=>{for(const [b,v,q] of rest){b.position.copy(v);b.quaternion.copy(q)}}
+  let breath=0
   return {restore,pose(dt,w,dir,stroke,reach,drop,standby,snap){
    restore()
    root.visible=true;root.position.set(0,0,0);root.quaternion.identity()
-   const bend=.62+.15*reach+.32*drop
+   breath+=dt*1.85
+   const extend=reach+drop,lean=.145*reach+.28*drop+.009*sin(breath)
+   const shift=.009-.006*extend,turn=.065+.13*extend
+   // Absolute torso angles. The lower back stays straighter than the shoulders.
+   const torso=(name,bend,twist,tilt)=>orient(bones.get('C_'+name),
+    roll(tilt*w).multiply(yaw(twist*w)).multiply(pitch(bend*w)))
    // Capture planted feet before lowering the pelvis. Close the stance early.
    const feet=[pos(bones.get('L_Foot')),pos(bones.get('R_Foot'))]
-   orient(hips,pitch(.035*w))
+   orient(hips,pitch(.105*w))
    const base=pos(hips)
-   hips.position.add(vec(0,.338-.014*drop,-.116).sub(base).multiplyScalar(w))
-   for(const n of ['Spine','Chest','UpperChest'])orient(bones.get('C_'+n),pitch(bend*w))
-   orient(bones.get('C_Neck'),pitch(.48*w))
-   orient(bones.get('C_Head'),pitch((standby?.15:.51+.15*drop)*w))
+   hips.position.add(vec(shift,.306-.006*drop,-.103+.008*extend).sub(base).multiplyScalar(w))
+   torso('Spine',.42+lean*.82,0,-.042)
+   torso('Chest',.68+lean,turn*.55,-.055)
+   torso('UpperChest',.80+lean,turn,-.065+.08*extend)
+   torso('Neck',.64+.12*drop,.01,-.04)
+   torso('Head',standby?.18:.56+.13*drop,-.045,-.065+.045*extend)
    for(const s of [1,-1]){
     const limb=n=>bones.get((s===1?'L_':'R_')+n)
-    const ankle=limb('Foot'),target=feet[s===1?0:1].lerp(vec(s*.041,.099,-.054),ss(w,0,.65))
-    target.y=.099
-    solve(limb('UpperLeg'),limb('LowerLeg'),ankle,target,vec(-s*.146,0,1),vec(0,-1,0))
-    orient(ankle,quat());orient(limb('ToeBase'),quat())
-    const hand=limb('Hand'),handPos=vec(s*.117,.451,.238)
+    const ankle=limb('Foot'),target=feet[s===1?0:1].lerp(vec(s*.041,.099,-.084+s*.009),ss(w,0,.65))
+    const heel=(s===1?.055:.155)*ss(w,.56,1)
+    target.y=.099+.132*sin(heel)
+    const knee=limb('LowerLeg')
+    solve(limb('UpperLeg'),knee,ankle,target,vec(-s*.176,0,1),vec(0,-1,0))
+    orient(ankle,pitch(heel));orient(limb('ToeBase'),quat())
+    const hand=limb('Hand'),handPos=s===1?pos(knee).add(vec(.012,.054,-.005)):vec(-.135,.403,.255)
     if(s===-1){
      handPos.lerp(vec(-.017,.355+.005*sin(stroke*2),.448+.036*sin(stroke)),reach)
-     handPos.lerp(vec(-.04,.215,.365),drop)
+     handPos.lerp(vec(-.04,.17,.362),drop)
+     // Let the hand clear the knee on the way to the bowl.
+     handPos.y+=.065*sin(PI*extend)
+     handPos.z+=.059*sin(PI*drop)
     }
-    orient(limb('Shoulder'),pitch(.09*w))
-    solve(limb('UpperArm'),limb('LowerArm'),hand,handPos,vec(s*.39,-1,-.8),vec(s,0,0))
-    orient(hand,pitch(s===-1&&reach>.05?.17:.61).multiply(yaw(-s*PI/2)))
-    for(const n of ['Little','Ring','Middle','Index'])for(let j=1;j<4;j++){
-     const b=limb(n+j);if(b)b.rotation.set(0,0,-s*(j===2?.23:.11))
+    orient(limb('Shoulder'),yaw(turn*w).multiply(pitch(.09*w)))
+    solve(limb('UpperArm'),limb('LowerArm'),hand,handPos,vec(s*.48,-1,-.8),vec(s,0,0))
+    const wrist=s===1?.55:.88-.71*reach
+    orient(hand,yaw(s===1?-.32:.11*(1-extend)).multiply(pitch(wrist)).multiply(yaw(-s*PI/2)))
+    let curl=s===1?.21:.33-.2*reach-.09*drop
+    for(const n of ['Little','Ring','Middle','Index']){
+     for(let j=1;j<4;j++){
+      const b=limb(n+j);if(b)b.rotation.set(0,0,-s*curl*(j===2?1:.55))
+     }
+     curl*=.86
     }
    }
    if(w<1)for(const [b,,q] of rest)if(/Arm|Hand|Index|Little|Middle|Ring|Shoulder/.test(b.name))b.quaternion.slerp(q,1-w)
