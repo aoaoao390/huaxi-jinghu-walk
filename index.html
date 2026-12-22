@@ -1,9 +1,10 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<link rel="preload" as="image" href="assets/entry.webp" fetchpriority="high">
 <script id="actorBoot">
 // Request the player before scene construction. Cache only this build's verified runtime asset.
 const actorLoad=(()=>{
  const url='actor/CampusToon.3397bd5d1f.vrm',size=7518136
- let state='',node,cache,job
+ let state='',node,cache,job,downloaded=0
  function status(label){
   if(state===label)return
   state=label
@@ -30,7 +31,9 @@ const actorLoad=(()=>{
    const {value,done}=await reader.read()
    if(done)break
    data.set(value,received);received+=value.length
-   status('角色下载 '+Math.floor(received*100/size)+'%')
+   downloaded=received/size
+   window.entryScreen?.advance('model',downloaded)
+   status('角色下载 '+Math.floor(downloaded*100)+'%')
   }
   if(received!==size)throw Error('Incomplete VRM')
   return {buffer:data.buffer}
@@ -41,16 +44,17 @@ const actorLoad=(()=>{
  if(!offline)job=begin()
  return {
   status,
+  get downloaded(){return downloaded},
   async load(loader,original){
    try{
     if(offline){
-     status('正在载入角色')
+     window.entryScreen?.advance('model');status('正在载入角色')
      const raw=document.getElementById('rigdata').textContent
      return await loader.parseAsync(Uint8Array.from(atob(raw),c=>c.charCodeAt(0)).buffer,'')
     }
     const {buffer,cached,error}=await (job??=begin())
     if(error)throw error
-    status('正在载入角色')
+    window.entryScreen?.advance('model');status('正在载入角色')
     const model=await loader.parseAsync(buffer,'')
     if(cache&&!cached)cache.put(url,new Response(buffer)).catch(()=>{})
     return model
@@ -146,8 +150,124 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
  #rideEV svg,#findEV svg{fill:currentColor;stroke:none;width:17px}
  #ui:has(#rideEV:not([hidden])) #help{opacity:0!important}
  @media(pointer:coarse),(max-width:700px){#rideEV{left:auto;right:4%;bottom:max(20%,calc(6% + 110px));transform:none;padding:12px 14px}#rideEV kbd{display:none}}
- </style><link rel="stylesheet" href="weather/panel.css"></head><body>
-<div id="ui">
+/* Full-bleed splash. The game HUD remains inert through the first rendered frame. */
+#entry{position:fixed;inset:0;isolation:isolate;z-index:1000;overflow:hidden;color:#fffbee;background:linear-gradient(160deg,#51788e,#103852 72%);font-family:"Microsoft YaHei","PingFang SC",sans-serif;text-align:center;transition:opacity .62s ease;touch-action:manipulation}
+#entry.exiting{opacity:0;pointer-events:none}
+#entry .keyart,#entry::before,#entry::after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;content:""}
+#entry .keyart{object-fit:cover;object-position:64% 50%;z-index:-3}
+#entry::before{z-index:-2;background:radial-gradient(ellipse 46% 38% at 24% 49%,#071f3c70,transparent),linear-gradient(0deg,#04162f99,transparent 24%,transparent 88%,#142a421a)}
+#entry::after{z-index:-1;background:linear-gradient(90deg,#14263718,transparent 55%)}
+#entry .mast{position:absolute;top:48%;left:26%;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:0 3px 20px #06213a85;font-size:clamp(48px,min(7.45vw,13.4vh),168px)}
+#entry .name{margin:.12em 0 .18em;font:normal 1em/1.14 STXingkai,"华文行楷",KaiTi,STKaiti,"Kaiti SC","Songti SC",serif;letter-spacing:.025em;position:relative}
+#entry .stamp{position:absolute;top:18%;left:102%;writing-mode:vertical-rl;font:normal .175em/1.25 KaiTi,STKaiti,serif;padding:.28em .13em .18em;color:#ffecd5;background:#ae4938;border:1px solid #f7bea5;border-radius:.24em;letter-spacing:.14em;box-shadow:0 3px 10px #35150b26;transform:rotate(5deg);text-shadow:none}
+#entry .latin{font:normal max(10px,.118em)/1.5 Georgia,serif;letter-spacing:.47em;padding-left:.47em;color:#ffedc7}
+#entry .campus{display:flex;align-items:center;justify-content:center;gap:1.1em;letter-spacing:.27em;font-size:clamp(13px,1.33vw,24px)}
+#entry .campus::before,#entry .campus::after{content:"";width:2.05em;height:1px;background:#ffeabeab}
+#entry .prompt{position:absolute;bottom:max(8.4%,calc(22px + env(safe-area-inset-bottom)));left:50%;width:min(350px,72vw);transform:translateX(-50%);text-shadow:0 2px 9px #042437;letter-spacing:.12em}
+#entry .line{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+#entry .meter{height:2px;background:#f3fbff50;margin:13px 0 3px;border-radius:2px}
+#entry .meter i{display:block;height:100%;width:0;position:relative;background:#fff4d8;box-shadow:0 0 6px #ffcf79;transition:width .34s}
+#entry .meter i::after{position:absolute;right:-3px;top:-2px;content:"";width:6px;height:6px;background:#ffefc1;transform:rotate(45deg);box-shadow:0 0 7px #fff}
+#entry .percent{font:16px Georgia,serif;letter-spacing:.05em;color:#ffeac1}
+#entry .begin{font-size:clamp(16px,1.38vw,24px);display:flex;align-items:center;justify-content:center;gap:1.2em;letter-spacing:.22em;white-space:nowrap;animation:breathe 3s ease-in-out infinite}
+#entry .begin::before,#entry .begin::after{content:"";width:3.9em;height:1px;background:linear-gradient(90deg,transparent,#ffe3ad)}
+#entry .begin::after{transform:rotate(180deg)}
+#entry .notice{font-size:13px;letter-spacing:.05em;margin-bottom:12px}
+#entry .tap{position:absolute;inset:0;border:0;background:transparent;width:100%;height:100%;touch-action:manipulation;transform:none}
+#entry .tap:disabled{cursor:progress}
+#entry .tap:focus-visible{outline:1px solid #fff9;outline-offset:-5px}
+#entry .drizzle{position:absolute;inset:-20% 0 0;overflow:hidden;pointer-events:none}
+#entry .drizzle i{position:absolute;top:0;width:1px;background:linear-gradient(transparent,#edf7ff75);animation:drop linear infinite}
+@keyframes drop{from{transform:translateY(0) rotate(4deg)}to{transform:translate(-8vh,130vh) rotate(4deg)}}
+@keyframes breathe{0%,100%{opacity:.8}50%{opacity:1;text-shadow:0 0 16px #fff8ce,0 2px 7px #06142e}}
+@media(max-aspect-ratio:11/10){
+ #entry .keyart{object-position:84% 50%}
+ #entry .mast{left:50%;top:16%;font-size:min(14vw,9.6vh)}
+ #entry::before{background:linear-gradient(#071d3bb8,transparent 35%,transparent 68%,#041627c9)}
+ #entry .campus{font-size:max(12px,.198em)}
+}
+@media(max-height:480px){#entry .prompt{bottom:6.8%}#entry .mast{top:45%}}
+@media(prefers-reduced-motion:reduce){#entry .begin,#entry .drizzle i{animation:none}#entry,#entry .meter i{transition:none}}
+
+</style><link rel="stylesheet" href="weather/panel.css"></head><body>
+<section id="entry" aria-label="静湖漫步">
+ <img class="keyart" src="assets/entry.webp" alt="" fetchpriority="high">
+ <div class="drizzle" aria-hidden="true"></div>
+ <div class="mast">
+  <div class="latin" lang="en">JINGHU WALK</div>
+  <h1 class="name">静湖漫步<span class="stamp" aria-hidden="true">花溪</span></h1>
+  <div class="campus">重庆理工大学 · 花溪校区</div>
+ </div>
+ <div class="prompt" role="status">
+  <div class="notice" hidden></div>
+  <div class="loading">
+   <div class="line"><span class="phase">正在准备校园</span><span class="percent">0%</span></div>
+   <div class="meter"><i></i></div>
+  </div>
+  <div class="begin" hidden>点击任意处进入</div>
+ </div>
+ <button type="button" class="tap" aria-label="进入游戏" disabled></button>
+</section>
+<script>
+window.entryScreen=(()=>{
+ const root=document.getElementById('entry'),select=s=>root.querySelector(s)
+ const meter=select('.meter i'),phase=select('.phase'),percent=select('.percent'),tap=select('.tap')
+ const note=select('.notice'),begin=select('.begin')
+ const weights={script:8,model:39,actor:12,textures:15,vehicle:5,weather:12,frame:9}
+ const loaded={model:actorLoad.downloaded}
+ let active=false,finished=false,enterGame=null,value=0
+ for(let i=0;i<68;i++){
+  const rain=document.createElement('i')
+  rain.style.cssText='left:'+Math.random()*108+'%;height:'+(12+Math.random()*35)+'px;opacity:'+(Math.random()*.78+.12)+';animation-duration:'+(1.05+Math.random()*1.23)+'s;animation-delay:-'+(3*Math.random())+'s'
+  select('.drizzle').append(rain)
+ }
+ function advance(task,n=1){
+  if(finished)return
+  loaded[task]=Math.max(loaded[task]||0,n)
+  let progress=0
+  for(const k in loaded)progress+=loaded[k]*weights[k]
+  const next=Math.floor(progress)
+  if(next!==value){
+   value=next;meter.style.width=percent.textContent=value+'%'
+  }
+  phase.textContent=!loaded.script?'正在准备校园':!loaded.actor?'正在载入角色':
+   loaded.textures!==1?'正在铺设校园材质':!loaded.vehicle?'正在准备电动车':!loaded.weather?'正在准备天气':'正在绘制校园'
+ }
+ advance('model',actorLoad.downloaded)
+ function finish(enter,message=''){
+  if(finished)return
+  finished=true
+  enterGame=enter
+  select('.loading').hidden=true
+  if(message){note.hidden=false;note.textContent=message}
+  if(!enter)begin.textContent='点击任意处重试'
+  begin.hidden=false
+  tap.ariaLabel=begin.textContent
+  tap.disabled=false
+ }
+ function enter(){
+  if(!finished||active)return
+  if(!enterGame){location.reload();return}
+  active=true
+  root.classList.add('exiting')
+  document.getElementById('ui').inert=false
+  setTimeout(()=>root.remove(),700)
+  enterGame()
+ }
+ tap.onclick=enter
+ window.addEventListener('keydown',e=>{
+  if(active||e.ctrlKey||e.altKey||e.metaKey)return
+  e.stopImmediatePropagation()
+  if(e.code==='Enter'||e.code==='Space'){
+   e.preventDefault()
+   if(!e.repeat)enter()
+  }
+ },true)
+ return {advance,finish,get active(){return active}}
+})()
+</script>
+
+<div id="ui" inert>
 <div id="actorProgress" role="status" class="glass">正在准备角色</div>
 <h1 id="logo">重庆理工大学 · 花溪校区</h1>
 <nav><button id="fly" aria-label="鸟瞰" title="切换鸟瞰与步行 (V)"><svg viewBox="0 0 24 24"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
@@ -177,7 +297,10 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 <button id="mixMute"><span id="muteText"></span><kbd>B</kbd></button>
 </dialog>
 <div id="fade"></div><div id="error" hidden style="position:fixed;inset:25%;color:#163635">请用开启硬件加速的 Chrome 或 Edge 浏览器打开游戏。</div>
-<script>window.onerror=()=>document.getElementById('error').hidden=false</script>
+<script>window.onerror=()=>{
+ if(entryScreen.active)document.getElementById('error').hidden=false
+ else entryScreen.finish(null,'校园初始化失败，请检查网络及浏览器硬件加速')
+}</script>
 <script>/*The MIT License
 
 Copyright © 2010-2023 three.js authors
@@ -221,6 +344,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 <script src="map/TeachingZone.js"></script>
 <script src="actor/camera.js?v=move25"></script>
 <script>'use strict';
+entryScreen.advance('script')
 const T=THREE, $=id=>document.getElementById(id), V=T.Vector3, PI=Math.PI, TAU=2*PI,{sin,cos,atan2,sqrt,hypot,abs,min,max}=Math, clamp=(x,a,b)=>min(b,max(a,x));
 let seed=809215;
 function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
@@ -307,7 +431,11 @@ const finish=(()=>{
  const scan=(id,fallback)=>({base:load(id,'base',fallback),normal:load(id,'normal'),arm:load(id,'arm')});
  const road=scan('concrete_pavement','#acadae'),brick=scan('pavement_04','#626568'),
   stone=scan('rock_01','#d9dde1'),rock=scan('rock_surface','#67584e'),plaster=scan('white_plaster_02','#eaeae8');
- window.pbrReady=Promise.all(pending);
+ let done=0
+ window.pbrReady=Promise.all(pending.map(task=>task.then(ok=>{
+  entryScreen.advance('textures',++done/pending.length)
+  return ok
+ })));
  function mineral(name,maps,metres,strength,ao,opts={}){
   const {base,normal,arm}=maps;
   const mat=new T.MeshStandardMaterial({name:'Huaxi/'+name,map:base,normalMap:normal,
@@ -1837,7 +1965,7 @@ function resize(){
 window.addEventListener('resize',resize);resize();
 function pop(str){clearTimeout(msgTimer);$('popup').textContent=str;$('popup').style.opacity=1;msgTimer=setTimeout(()=>$('popup').style.opacity=0,2700)}
 function help(){clearTimeout(helpTimer);$('help').style.opacity=1;helpTimer=setTimeout(()=>$('help').style.opacity=0,6200)}
-if(coarse)$('help').textContent='左侧摇杆散步 · 滑动转向 · 顶部箭头切换机位';$('info').onclick=help;help();
+if(coarse)$('help').textContent='左侧摇杆散步 · 滑动转向 · 顶部箭头切换机位';$('info').onclick=help;
 function place(i){
  if(ev?.riding)ev.exit(p,true);
  if(i===1||i===4)ev?.returnHome() // Library entrance or fountain via map
@@ -2070,11 +2198,11 @@ async function loadEV(){
   if(findWhenReady||view==='scooter')findEV()
  }catch(e){
   console.error(e)
-  if(++evAttempts<3)setTimeout(loadEV,1200*evAttempts)
+  if(++evAttempts<3)return new Promise(resolve=>setTimeout(()=>resolve(loadEV()),1200*evAttempts))
   else pop('电动车加载失败，请在导览中点共享电动车重试')
  }finally{loadingEV=false}
 }
-loadEV()
+const vehicleReady=loadEV().then(()=>entryScreen.advance('vehicle'))
 async function loadActor(){
  actorFailed=false
  try{
@@ -2093,7 +2221,9 @@ async function loadActor(){
   pop('角色载入失败，按 C 重试')
  }
 }
-loadActor()
+const actorReady=loadActor().then(()=>{
+ entryScreen.advance('model');entryScreen.advance('actor')
+})
 function tourIncrement(dt){
  const stride=dt*actorSpeed()
  let dx=stride/lengthTour
@@ -2443,6 +2573,7 @@ function mixLevels(save=false){
  $('mixMute').setAttribute('aria-pressed',String(muted))
 }
 function startAudio(){
+ if(!entryScreen.active)return
  if(document.hidden||muted||(!$('musicLevel').valueAsNumber&&!$('ambientLevel').valueAsNumber))return
  if(!mixActive){
   mixActive=true;lastProgress=performance.now()
@@ -2570,11 +2701,37 @@ const weather=new WeatherSystem({scene,cam,renderer,sky,water,sun,hemi,ambientHD
 const lighting=new LightingSystem({...weather.env,U});
 const updateCats=createCampusCats({scene,camera:cam,floor:standHeight,court});
 light();
+const weatherReady=weather.prepare().then(()=>entryScreen.advance('weather'))
 weather.select(initialWeather);
 weather.cloud=WeatherSystem.profiles[initialWeather][1];
 weather.mist=WeatherSystem.profiles[initialWeather][2];
 mountWeatherPanel(weather,resetInput);syncViewHeight();
 chase.track(standHeight(p.x,p.z),true,0)
-render();requestAnimationFrame(animate)
+// Finish asset work and draw the first playable frame behind the cover.
+// Streaming audio is unlocked by the entry gesture, never by a loading tap.
+async function prepareEntry(){
+ const [surfaces]=await Promise.all([window.pbrReady,actorReady,vehicleReady,weatherReady])
+ const warnings=[]
+ if(!avatar)warnings.push('角色加载失败，进入后按 C 重试')
+ if(!ev)warnings.push('电动车未就绪，可在导览中重试')
+ if(!surfaces.every(Boolean))warnings.push('部分材质使用备用颜色')
+ const paint=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+ await paint()
+ elapsed=1/60
+ playerStep(elapsed);render()
+ await paint()
+ entryScreen.advance('frame')
+ await paint()
+ entryScreen.finish(()=>{
+  resetInput();last=windowStart=performance.now();deadline=windowFrames=0
+  help()
+  requestAnimationFrame(animate)
+  startAudio()
+ },warnings.join(' · '))
+}
+prepareEntry().catch(e=>{
+ console.error(e)
+ entryScreen.finish(null,'校园载入失败，请检查网络及浏览器硬件加速')
+})
 
 </script></body></html>
