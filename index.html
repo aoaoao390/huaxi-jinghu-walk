@@ -158,9 +158,6 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 #entry::before{z-index:-2;background:radial-gradient(ellipse 46% 38% at 24% 49%,#071f3c70,transparent),linear-gradient(0deg,#04162f99,transparent 24%,transparent 88%,#142a421a)}
 #entry::after{z-index:-1;background:linear-gradient(90deg,#14263718,transparent 55%)}
 #entry .mast{position:absolute;top:48%;left:26%;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:0 3px 20px #06213a85;font-size:clamp(48px,min(7.45vw,13.4vh),168px)}
-#entry .name{margin:.12em 0 .18em;font:normal 1em/1.14 STXingkai,"华文行楷",KaiTi,STKaiti,"Kaiti SC","Songti SC",serif;letter-spacing:.025em;position:relative}
-#entry .stamp{position:absolute;top:18%;left:102%;writing-mode:vertical-rl;font:normal .175em/1.25 KaiTi,STKaiti,serif;padding:.28em .13em .18em;color:#ffecd5;background:#ae4938;border:1px solid #f7bea5;border-radius:.24em;letter-spacing:.14em;box-shadow:0 3px 10px #35150b26;transform:rotate(5deg);text-shadow:none}
-#entry .latin{font:normal max(10px,.118em)/1.5 Georgia,serif;letter-spacing:.47em;padding-left:.47em;color:#ffedc7}
 #entry .campus{display:flex;align-items:center;justify-content:center;gap:1.1em;letter-spacing:.27em;font-size:clamp(13px,1.33vw,24px)}
 #entry .campus::before,#entry .campus::after{content:"";width:2.05em;height:1px;background:#ffeabeab}
 #entry .prompt{position:absolute;bottom:max(8.4%,calc(22px + env(safe-area-inset-bottom)));left:50%;width:min(350px,72vw);transform:translateX(-50%);text-shadow:0 2px 9px #042437;letter-spacing:.12em}
@@ -190,12 +187,10 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 @media(prefers-reduced-motion:reduce){#entry .begin,#entry .drizzle i{animation:none}#entry,#entry .meter i{transition:none}}
 
 </style><link rel="stylesheet" href="weather/panel.css"></head><body>
-<section id="entry" aria-label="静湖漫步">
+<section id="entry" aria-label="重庆理工大学 · 花溪校区">
  <img class="keyart" src="assets/entry.webp" alt="" fetchpriority="high">
  <div class="drizzle" aria-hidden="true"></div>
  <div class="mast">
-  <div class="latin" lang="en">JINGHU WALK</div>
-  <h1 class="name">静湖漫步<span class="stamp" aria-hidden="true">花溪</span></h1>
   <div class="campus">重庆理工大学 · 花溪校区</div>
  </div>
  <div class="prompt" role="status">
