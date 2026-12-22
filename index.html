@@ -2370,6 +2370,8 @@ function playMusic(){
   else if(e.name!=='AbortError')$('trackName').textContent='音乐缓冲中，环境音效仍可用'
  })
 }
+// Buffering is useful progress even when the playhead has not moved yet.
+piano.addEventListener('progress',()=>{lastProgress=performance.now()})
 piano.addEventListener('playing',()=>{
  unlocked=true
  lastProgress=performance.now()
@@ -2388,7 +2390,9 @@ setInterval(()=>{
  if(audioCtx.state!=='running')audioCtx.resume().catch(()=>{})
  if(!$('musicLevel').valueAsNumber||!navigator.onLine)return
  const idle=performance.now()-lastProgress
- if(piano.error||(!piano.paused&&idle>12000)){
+ const loading=piano.networkState===HTMLMediaElement.NETWORK_LOADING
+ // A queued range request may not have received its first byte yet.
+ if(piano.error||(!loading&&!piano.paused&&idle>12000)){
   if(!navigator.onLine||idle<Math.min(30000,1500*2**failures))return
   failures++
   $('trackName').textContent='音乐缓冲中，环境音效仍可用'
