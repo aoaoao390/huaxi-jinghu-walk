@@ -174,19 +174,17 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 #entry .tap:disabled{cursor:progress}
 #entry .tap:focus-visible{outline:2px solid #ffbe27;outline-offset:-5px}
 #entry .parade{display:flex;width:100%;justify-content:center;aspect-ratio:16/3}
-#entry .slot{width:20%;height:100%;flex:none;transition:width .36s cubic-bezier(.22,.72,.22,1)}
-#entry .slot:not(.joined){width:0;visibility:hidden}
+#entry .slot{width:20%;height:100%;flex:none}
+#entry .slot:not(.joined){visibility:hidden}
 #entry .slot svg{display:block;width:100%;height:100%;overflow:visible;stroke:none}
-#entry .joined svg{animation:entryJoin .38s ease-out both}
-#entry .bounce{transform-origin:105px 90px;animation:entryRock .66s ease-in-out var(--beat) infinite}
-#entry .paws{transform-origin:72px 94px;animation:entryPaw .66s ease-in-out var(--beat) infinite}
-#entry .face{transform-origin:71px 88px;animation:entryNod .66s ease-in-out var(--beat) infinite}
-#entry .shade{transform-origin:80px 126px;animation:entryShade .66s ease-in-out var(--beat) infinite}
-@keyframes entryRock{0%,100%{transform:translate(2px,-6px) rotate(6deg)}50%{transform:translate(-2px,1px) rotate(-6deg)}}
-@keyframes entryNod{0%,100%{transform:rotate(4deg)}48%{transform:translateY(3px) rotate(-5deg)}}
-@keyframes entryPaw{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(10deg)}}
-@keyframes entryShade{0%,100%{opacity:.5;transform:scaleX(.8)}50%{opacity:1;transform:scaleX(1)}}
-@keyframes entryJoin{0%{opacity:0;transform:translateY(10px) scale(.8)}70%{opacity:1;transform:translateY(-3px)}100%{transform:none}}
+#entry .slot .oh,#entry .slot:nth-child(even) .smile{display:none}
+#entry .slot:nth-child(even) .oh{display:block}
+#entry .joined svg{animation:entryJoin .42s ease-out var(--lag) both}
+#entry .joined .puff{transform-origin:112px 29px;animation:entryPuff .58s ease-out var(--lag) both}
+#entry .joined .eyes{transform-origin:80px 84px;animation:entryBlink 3.6s ease var(--beat) infinite}
+@keyframes entryBlink{0%,46%,51%,100%{transform:scaleY(1)}48.5%{transform:scaleY(.06)}}
+@keyframes entryPuff{0%,100%{transform:rotate(0)}45%{transform:rotate(12deg)}75%{transform:rotate(-5deg)}}
+@keyframes entryJoin{0%{opacity:0;transform:translateY(16px) scale(.8)}70%{opacity:1;transform:translateY(-3px)}100%{transform:none}}
 @keyframes entryHint{0%,100%{opacity:.72}50%{opacity:1}}
 @media(prefers-reduced-motion:reduce){#entry,#entry *{animation:none!important;transition:none!important}}
 /* END_COVER */
@@ -196,45 +194,43 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 <section id="entry" aria-label="重庆理工大学 · 花溪校区">
  <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
   <defs>
-   <radialGradient id="gold" cx=".38" cy=".23" r=".79">
-    <stop stop-color="#fff286"/><stop offset=".43" stop-color="#ffda38"/><stop offset=".82" stop-color="#ffbe16"/><stop offset="1" stop-color="#fa9e12"/>
+   <radialGradient id="entryGold" cx=".39" cy=".3" r=".76">
+    <stop stop-color="#ffed7c"/><stop offset=".56" stop-color="#ffdb4b"/><stop offset=".88" stop-color="#ffba28"/><stop offset="1" stop-color="#ed9319"/>
    </radialGradient>
-   <linearGradient id="paws" x2=".2" y2="1">
-    <stop stop-color="#ffe151"/><stop offset="1" stop-color="#ffa00c"/>
+   <linearGradient id="entryRed" x1=".16" y1=".05" x2=".7" y2=".95">
+    <stop stop-color="#ff7463"/><stop offset=".42" stop-color="#ef3832"/><stop offset=".77" stop-color="#cd1e26"/><stop offset="1" stop-color="#941329"/>
    </linearGradient>
-   <linearGradient id="pink" x2=".15" y2="1">
-    <stop stop-color="#ffb4b5"/><stop offset=".5" stop-color="#ff9197"/><stop offset="1" stop-color="#fa6577"/>
+   <linearGradient id="entrySnow" x2=".12" y2="1">
+    <stop stop-color="#fff"/><stop offset=".52" stop-color="#fffefa"/><stop offset="1" stop-color="#e9e4e4"/>
    </linearGradient>
+   <linearGradient id="entryIris" x2="0" y2="1">
+    <stop stop-color="#15421c"/><stop offset=".6" stop-color="#469525"/><stop offset="1" stop-color="#8dce28"/>
+   </linearGradient>
+   <g id="entryEye">
+    <ellipse rx="11.4" ry="10.7" fill="url(#entrySnow)" stroke="#ca872c" stroke-width="1.15"/>
+    <circle cx="1.3" r="10" fill="url(#entryIris)" stroke="#243817" stroke-width="1"/>
+    <ellipse cx="1.3" rx="7.4" ry="7.8" fill="#110f15"/>
+   </g>
   </defs>
  </svg>
  <template id="entryBuddy">
   <svg viewBox="0 0 160 150" aria-hidden="true">
-   <ellipse class="shade" cx="80" cy="126" rx="55" ry="5" fill="#f2e9d8"/>
-   <g class="bounce">
-    <path fill="#ffac0d" d="M87 58Q105 48 110 33Q112 29 115 34L123 59Z"/>
-    <path fill="url(#gold)" d="M62 66Q91 33 126 61Q140 73 150 68Q153 82 139 88Q125 112 75 105Z"/>
-    <path fill="url(#paws)" d="M114 83Q133 76 141 87C150 100 130 105 118 100Q110 96 114 83"/>
-    <path fill="#ed9010" d="M36 89Q18 108 27 114C37 121 50 110 55 96Z"/>
-    <path fill="url(#paws)" class="paws" d="M89 84Q110 91 97 110C91 120 75 121 76 111Q77 103 85 99Z"/>
-    <g class="face">
-     <path fill="url(#gold)" d="M15 75C15 50 34 28 63 28C93 28 110 50 110 77C110 99 90 108 62 108C37 108 15 98 15 75"/>
-     <path d="M36 43Q45 36 56 35" stroke="#fff7b6" stroke-width="4" opacity=".8"/>
-     <g fill="#293928" stroke="#a8bd39" stroke-width="2">
-      <ellipse cx="30" cy="65" rx="5.4" ry="7.5"/><circle cx="73" cy="64" r="8.1"/>
-     </g>
-     <g fill="white"><circle cx="29" cy="62" r="1.8"/><circle cx="71" cy="61" r="2.4"/><circle cx="76" cy="66" r="1"/></g>
-     <g fill="#ff9b56" opacity=".69"><ellipse cx="23" cy="76" rx="4" ry="2.7"/><ellipse cx="86" cy="75" rx="7.5" ry="3.6"/></g>
-     <path d="M28 79Q28 76 33 77Q52 80 71 76Q77 75 75 82C72 97 62 101 48 100Q29 99 28 79" fill="#71212a"/>
-     <path d="M35 84Q49 82 64 84C61 97 59 124 39 122C18 120 32 99 35 84Z" fill="url(#pink)">
-      <animate attributeName="d" dur=".66s" repeatCount="indefinite" keyTimes="0;.18;.38;.55;.73;.91;1"
-       values="M35 84Q49 82 64 84C61 97 59 124 39 122C18 120 32 99 35 84Z;
-       M35 84Q49 82 64 84C62 99 60 128 39 126C16 124 27 102 35 84Z;
-       M35 84Q49 82 64 84C57 108 22 108 18 89C15 73 23 76 35 84Z;
-       M35 84Q49 87 64 84C62 65 54 45 34 47C12 51 27 71 35 84Z;
-       M35 84Q49 87 64 84C58 80 41 59 23 70C6 83 24 96 35 84Z;
-       M35 84Q49 82 64 84C59 94 52 115 31 113C11 108 25 90 35 84Z;
-       M35 84Q49 82 64 84C61 97 59 124 39 122C18 120 32 99 35 84Z"/>
-     </path>
+   <path fill="url(#entryGold)" d="M24 99C24 61 41 34 80 34S136 61 136 99C136 125 112 139 80 139S24 125 24 99Z"/>
+   <g class="eyes">
+    <use href="#entryEye" transform="translate(53 84)"/>
+    <use href="#entryEye" transform="translate(107 84) scale(-1 1)"/>
+    <g fill="white"><circle cx="57" cy="81" r="1.8"/><circle cx="108" cy="81" r="1.8"/></g>
+   </g>
+   <path class="smile" d="M63 105Q80 115 97 105" stroke="#632e1c" stroke-width="3" stroke-linecap="round" fill="none"/>
+   <path class="oh" d="M75.5 106C75.5 102 84.5 102 84.5 106C84.5 114 75.5 114 75.5 106Z" fill="#371820"/>
+   <g transform="rotate(-7 80 53)">
+    <path fill="#be6c0b" opacity=".22" d="M32 56Q75 31 128 56L130 66Q81 47 32 68Z"/>
+    <path fill="url(#entryRed)" d="M32 51C43 23 70 2 99 7Q124 10 138 57L125 61L108 35Q119 43 125 57Z"/>
+    <path fill="#9b1222" opacity=".55" d="M95 16Q109 25 121 52L101 50Q107 31 95 16"/>
+    <path fill="#ff9781" opacity=".36" d="M46 37Q67 10 91 12Q73 14 59 33Z"/>
+    <g fill="url(#entrySnow)" stroke="#ddd6d4" stroke-width="1.5">
+     <path d="M27 54Q27 48 34 45C54 34 99 31 124 43C131 46 134 56 131 61Q129 66 122 63C97 53 59 54 36 65Q26 69 27 54Z"/>
+     <circle class="puff" cx="135" cy="62" r="12.5"/>
     </g>
    </g>
   </svg>
@@ -259,24 +255,25 @@ window.entryScreen=(()=>{
  const weights={script:8,model:39,actor:12,textures:15,vehicle:5,weather:12,frame:9}
  const loaded={model:actorLoad.downloaded}
  let active=false,finished=false,enterGame=null,value=0
- const row=select('.parade'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
- // Each arrival follows the actual loading milestones. The tongue trails the head.
- const slots=Array.from({length:5},(_,i)=>{
+ const row=select('.parade')
+ const slots=Array.from({length:5},()=>{
   const slot=document.createElement('div')
   slot.className='slot'
   slot.append(select('#entryBuddy').content.cloneNode(true))
-  const flick=slot.querySelector('animate')
-  if(reduced)flick.remove()
   row.append(slot)
   return slot
  })
+ let nextJoin=0
  function join(progress){
+  const now=performance.now()
   slots.forEach((slot,i)=>{
    if(progress<i*20||slot.classList.contains('joined'))return
-   const beat=-i*.105
-   slot.style.setProperty('--beat',beat+'s')
+   // Keep entrances separate when cached assets finish in the same frame.
+   const start=Math.max(now,nextJoin)
+   nextJoin=start+170
+   slot.style.setProperty('--lag',(start-now)+'ms')
+   slot.style.setProperty('--beat',(-i*.72)+'s')
    slot.classList.add('joined')
-   slot.querySelector('animate')?.beginElementAt(beat)
   })
  }
  join(0)
