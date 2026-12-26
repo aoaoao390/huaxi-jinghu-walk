@@ -173,6 +173,10 @@ function mountPose(actor){
   const limb=n=>bone((s>0?'L_':'R_')+n)
   orient(limb('Shoulder'),pitch(0))
   solve(limb('UpperLeg'),limb('LowerLeg'),limb('Foot'),vec(s*.104,.321,.103),vec(s*.1,0,1),vec(0,-1,0))
+  // Counter the forward rotation of the shirt hem at the seated hip.
+  // The mount snapshot above also restores these helpers on dismount.
+  const hem=model.getObjectByName('J_Sec_'+(s>0?'L':'R')+'_TopsUpperLegBack_01')
+  if(hem)hem.position.y+=.032
   orient(limb('Foot'),quat());orient(limb('ToeBase'),quat())
   solve(limb('UpperArm'),limb('LowerArm'),limb('Hand'),vec(s*.235,gripY+.024,gripZ-.059),vec(s*.36,-1,0),vec(s,0,0))
   orient(limb('Hand'),quat().setFromAxisAngle(vec(0,1,0),-s*PI/2))

@@ -24,6 +24,37 @@ window.createCatVisit=function(host){
   m.position.x=r*cos(2.4*i);m.position.z=r*sin(2.4*i)
   pieces.push(m)
  }
+ // VRoid shares the body vertex buffer across materials. Only gather the
+ // shorts' own cuff vertices, never the skin, and keep the exact rest values.
+ function shortsFold(girl){
+  const shorts=girl.ch.parts.find(m=>(m.material[0]||m.material).name.includes('_Bottoms_'))
+  if(!shorts?.geometry.index)return ()=>{}
+  const g=shorts.geometry,p=g.attributes.position,rows=[]
+  for(const i of new Set(g.index.array)){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+   const cuff=1-ss(y,.64,.875)
+   if(y>.95)continue
+   const under=1-ss(z,-.084,.019)
+   // Gather the underside into the thigh crease, leaving the outer seam long.
+   const tuck=under*(1-ss(abs(x),.087,.146))
+   // The raised right heel brings that calf closer. Ease the folded panel
+   // around it without pulling the visible outside edge up the leg.
+   const right=(1-ss(x,-.03,0))*(1-ss(-x,.103,.145))
+   const back=right*under*(1-ss(y,.793,.842))
+   const front=(1-ss(abs(x),.067,.118))*ss(z,.058,.1)*ss(y,.755,.822)*(1-ss(y,.88,.95))
+   rows.push([i,y,z,cuff*(.009+.056*under+.029*tuck)+.012*back,
+    cuff*(.035*under+.05*tuck)+.036*back-.042*front])
+  }
+  let last=0
+  return w=>{
+   const fold=ss(w,.49,1)
+   if(last===fold)return
+   for(const [i,y,z,dy,dz] of rows){
+    p.setY(i,y+dy*fold);p.setZ(i,z+dz*fold)
+   }
+   last=fold;p.needsUpdate=true
+  }
+ }
  function rig(actor){
   const {girl,root,umbrella}=actor
   umbrella.restore();umbrella.base.visible=false
@@ -49,9 +80,11 @@ window.createCatVisit=function(host){
    orient(b,quat().setFromUnitVectors(axis,line.multiplyScalar(d).sub(joint).normalize()))
   }
   const restore=()=>{for(const [b,v,q] of rest){b.position.copy(v);b.quaternion.copy(q)}}
+  const fold=shortsFold(girl)
   let breath=0
-  return {restore,pose(dt,w,dir,stroke,reach,drop,standby,snap){
+  return {restore(){restore();fold(0)},pose(dt,w,dir,stroke,reach,drop,standby,snap){
    restore()
+   fold(w)
    root.visible=true;root.position.set(0,0,0);root.quaternion.identity()
    breath+=dt*1.85
    const extend=reach+drop,lean=.145*reach+.28*drop+.009*sin(breath)
@@ -76,6 +109,12 @@ window.createCatVisit=function(host){
     target.y=.099+.132*sin(heel)
     const knee=limb('LowerLeg')
     solve(limb('UpperLeg'),knee,ankle,target,vec(-s*.176,0,1),vec(0,-1,0))
+    // VRoid's hem helpers follow the thigh. Unfold the back and sides as
+    // the hip flexes. restore() resets these offsets on every frame and exit.
+    const hem=ss(w,.3,1)
+    limb('TopsUpperLegBack_01')?.position.add(vec(0,.066,.012).multiplyScalar(hem))
+    limb('TopsUpperLegSide_01')?.position.add(vec(s*.018,-.066,-.01).multiplyScalar(hem))
+    limb('TopsUpperLegFront_01')?.position.add(vec(s*.008,-.03,.018).multiplyScalar(hem))
     orient(ankle,pitch(heel));orient(limb('ToeBase'),quat())
     const hand=limb('Hand'),handPos=s===1?pos(knee).add(vec(.012,.054,-.005)):vec(-.135,.403,.255)
     if(s===-1){
