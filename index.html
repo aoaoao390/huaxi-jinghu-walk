@@ -1,5 +1,4 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<link rel="preload" as="image" href="assets/entry.webp" fetchpriority="high">
 <script id="actorBoot">
 // Request the player before scene construction. Cache only this build's verified runtime asset.
 const actorLoad=(()=>{
@@ -161,59 +160,95 @@ kbd{font:bold 12px Arial;border:1px solid #fff8;padding:3px 5px;border-radius:4p
 @media(pointer:coarse),(max-width:700px){#catControls{bottom:calc(5% + 108px)}#catControls kbd{display:none}#catControls button{padding:0 14px}}
 @media(pointer:coarse) and (orientation:landscape){#catControls{bottom:7%}}
 /* WEB_COVER */
-/* Full-bleed splash. The game HUD remains inert through the first rendered frame. */
-#entry{position:fixed;inset:0;isolation:isolate;z-index:1000;overflow:hidden;color:#fffbee;background:linear-gradient(160deg,#51788e,#103852 72%);font-family:"Microsoft YaHei","PingFang SC",sans-serif;text-align:center;transition:opacity .62s ease;touch-action:manipulation}
+#entry{position:fixed;inset:0;z-index:1000;background:white;color:#463930;font-family:"Microsoft YaHei","PingFang SC",sans-serif;text-align:center;transition:opacity .38s;touch-action:manipulation}
 #entry.exiting{opacity:0;pointer-events:none}
-#entry .keyart,#entry::before,#entry::after{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;content:""}
-#entry .keyart{object-fit:cover;object-position:64% 50%;z-index:-3}
-#entry::before{z-index:-2;background:radial-gradient(ellipse 46% 38% at 24% 49%,#071f3c70,transparent),linear-gradient(0deg,#04162f99,transparent 24%,transparent 88%,#142a421a)}
-#entry::after{z-index:-1;background:linear-gradient(90deg,#14263718,transparent 55%)}
-#entry .mast{position:absolute;top:48%;left:26%;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:0 3px 20px #06213a85;font-size:clamp(48px,min(7.45vw,13.4vh),168px)}
-#entry .campus{display:flex;align-items:center;justify-content:center;gap:1.1em;letter-spacing:.27em;font-size:clamp(13px,1.33vw,24px)}
-#entry .campus::before,#entry .campus::after{content:"";width:2.05em;height:1px;background:#ffeabeab}
-#entry .prompt{position:absolute;bottom:max(8.4%,calc(22px + env(safe-area-inset-bottom)));left:50%;width:min(350px,72vw);transform:translateX(-50%);text-shadow:0 2px 9px #042437;letter-spacing:.12em}
-#entry .line{display:flex;align-items:center;justify-content:space-between;font-size:14px}
-#entry .meter{height:2px;background:#f3fbff50;margin:13px 0 3px;border-radius:2px}
-#entry .meter i{display:block;height:100%;width:0;position:relative;background:#fff4d8;box-shadow:0 0 6px #ffcf79;transition:width .34s}
-#entry .meter i::after{position:absolute;right:-3px;top:-2px;content:"";width:6px;height:6px;background:#ffefc1;transform:rotate(45deg);box-shadow:0 0 7px #fff}
-#entry .percent{font:16px Georgia,serif;letter-spacing:.05em;color:#ffeac1}
-#entry .begin{font-size:clamp(16px,1.38vw,24px);display:flex;align-items:center;justify-content:center;gap:1.2em;letter-spacing:.22em;white-space:nowrap;animation:breathe 3s ease-in-out infinite}
-#entry .begin::before,#entry .begin::after{content:"";width:3.9em;height:1px;background:linear-gradient(90deg,transparent,#ffe3ad)}
-#entry .begin::after{transform:rotate(180deg)}
-#entry .notice{font-size:13px;letter-spacing:.05em;margin-bottom:12px}
-#entry .tap{position:absolute;inset:0;border:0;background:transparent;width:100%;height:100%;touch-action:manipulation;transform:none}
+#entry .prompt{position:absolute;top:48%;left:50%;width:min(610px,86vw,125vh);transform:translate(-50%,-50%)}
+#entry .campus{position:absolute;bottom:max(6%,env(safe-area-inset-bottom));width:100%;font-size:12px;color:#88847e;letter-spacing:.22em}
+#entry .line{display:flex;justify-content:space-between;align-items:baseline;letter-spacing:.09em;font-size:14px;color:#71695f}
+#entry .percent{font:600 16px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#634628}
+#entry .meter{height:6px;background:#f3f0eb;margin:10px 0 16px;border-radius:10px}
+#entry .meter i{display:block;height:100%;width:0;background:#ffbd23;border-radius:inherit;transition:width .32s ease-out}
+#entry .begin{letter-spacing:.16em;font-size:clamp(15px,1.3vw,19px);animation:entryHint 2.4s ease-in-out infinite}
+#entry .notice{font-size:13px;margin-bottom:12px}
+#entry .tap{position:absolute;inset:0;width:100%;height:100%;background:transparent;transform:none;touch-action:manipulation}
 #entry .tap:disabled{cursor:progress}
-#entry .tap:focus-visible{outline:1px solid #fff9;outline-offset:-5px}
-#entry .drizzle{position:absolute;inset:-20% 0 0;overflow:hidden;pointer-events:none}
-#entry .drizzle i{position:absolute;top:0;width:1px;background:linear-gradient(transparent,#edf7ff75);animation:drop linear infinite}
-@keyframes drop{from{transform:translateY(0) rotate(4deg)}to{transform:translate(-8vh,130vh) rotate(4deg)}}
-@keyframes breathe{0%,100%{opacity:.8}50%{opacity:1;text-shadow:0 0 16px #fff8ce,0 2px 7px #06142e}}
-@media(max-aspect-ratio:11/10){
- #entry .keyart{object-position:84% 50%}
- #entry .mast{left:50%;top:16%;font-size:min(14vw,9.6vh)}
- #entry::before{background:linear-gradient(#071d3bb8,transparent 35%,transparent 68%,#041627c9)}
- #entry .campus{font-size:max(12px,.198em)}
-}
-@media(max-height:480px){#entry .prompt{bottom:6.8%}#entry .mast{top:45%}}
-@media(prefers-reduced-motion:reduce){#entry .begin,#entry .drizzle i{animation:none}#entry,#entry .meter i{transition:none}}
+#entry .tap:focus-visible{outline:2px solid #ffbe27;outline-offset:-5px}
+#entry .parade{display:flex;width:100%;justify-content:center;aspect-ratio:16/3}
+#entry .slot{width:20%;height:100%;flex:none;transition:width .36s cubic-bezier(.22,.72,.22,1)}
+#entry .slot:not(.joined){width:0;visibility:hidden}
+#entry .slot svg{display:block;width:100%;height:100%;overflow:visible;stroke:none}
+#entry .joined svg{animation:entryJoin .38s ease-out both}
+#entry .bounce{transform-origin:105px 90px;animation:entryRock .66s ease-in-out var(--beat) infinite}
+#entry .paws{transform-origin:72px 94px;animation:entryPaw .66s ease-in-out var(--beat) infinite}
+#entry .face{transform-origin:71px 88px;animation:entryNod .66s ease-in-out var(--beat) infinite}
+#entry .shade{transform-origin:80px 126px;animation:entryShade .66s ease-in-out var(--beat) infinite}
+@keyframes entryRock{0%,100%{transform:translate(2px,-6px) rotate(6deg)}50%{transform:translate(-2px,1px) rotate(-6deg)}}
+@keyframes entryNod{0%,100%{transform:rotate(4deg)}48%{transform:translateY(3px) rotate(-5deg)}}
+@keyframes entryPaw{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(10deg)}}
+@keyframes entryShade{0%,100%{opacity:.5;transform:scaleX(.8)}50%{opacity:1;transform:scaleX(1)}}
+@keyframes entryJoin{0%{opacity:0;transform:translateY(10px) scale(.8)}70%{opacity:1;transform:translateY(-3px)}100%{transform:none}}
+@keyframes entryHint{0%,100%{opacity:.72}50%{opacity:1}}
+@media(prefers-reduced-motion:reduce){#entry,#entry *{animation:none!important;transition:none!important}}
 /* END_COVER */
 
 </style><link rel="stylesheet" href="weather/panel.css"></head><body>
 <!-- WEB_SPLASH -->
 <section id="entry" aria-label="重庆理工大学 · 花溪校区">
- <img class="keyart" src="assets/entry.webp" alt="" fetchpriority="high">
- <div class="drizzle" aria-hidden="true"></div>
- <div class="mast">
-  <div class="campus">重庆理工大学 · 花溪校区</div>
- </div>
+ <svg width="0" height="0" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <defs>
+   <radialGradient id="gold" cx=".38" cy=".23" r=".79">
+    <stop stop-color="#fff286"/><stop offset=".43" stop-color="#ffda38"/><stop offset=".82" stop-color="#ffbe16"/><stop offset="1" stop-color="#fa9e12"/>
+   </radialGradient>
+   <linearGradient id="paws" x2=".2" y2="1">
+    <stop stop-color="#ffe151"/><stop offset="1" stop-color="#ffa00c"/>
+   </linearGradient>
+   <linearGradient id="pink" x2=".15" y2="1">
+    <stop stop-color="#ffb4b5"/><stop offset=".5" stop-color="#ff9197"/><stop offset="1" stop-color="#fa6577"/>
+   </linearGradient>
+  </defs>
+ </svg>
+ <template id="entryBuddy">
+  <svg viewBox="0 0 160 150" aria-hidden="true">
+   <ellipse class="shade" cx="80" cy="126" rx="55" ry="5" fill="#f2e9d8"/>
+   <g class="bounce">
+    <path fill="#ffac0d" d="M87 58Q105 48 110 33Q112 29 115 34L123 59Z"/>
+    <path fill="url(#gold)" d="M62 66Q91 33 126 61Q140 73 150 68Q153 82 139 88Q125 112 75 105Z"/>
+    <path fill="url(#paws)" d="M114 83Q133 76 141 87C150 100 130 105 118 100Q110 96 114 83"/>
+    <path fill="#ed9010" d="M36 89Q18 108 27 114C37 121 50 110 55 96Z"/>
+    <path fill="url(#paws)" class="paws" d="M89 84Q110 91 97 110C91 120 75 121 76 111Q77 103 85 99Z"/>
+    <g class="face">
+     <path fill="url(#gold)" d="M15 75C15 50 34 28 63 28C93 28 110 50 110 77C110 99 90 108 62 108C37 108 15 98 15 75"/>
+     <path d="M36 43Q45 36 56 35" stroke="#fff7b6" stroke-width="4" opacity=".8"/>
+     <g fill="#293928" stroke="#a8bd39" stroke-width="2">
+      <ellipse cx="30" cy="65" rx="5.4" ry="7.5"/><circle cx="73" cy="64" r="8.1"/>
+     </g>
+     <g fill="white"><circle cx="29" cy="62" r="1.8"/><circle cx="71" cy="61" r="2.4"/><circle cx="76" cy="66" r="1"/></g>
+     <g fill="#ff9b56" opacity=".69"><ellipse cx="23" cy="76" rx="4" ry="2.7"/><ellipse cx="86" cy="75" rx="7.5" ry="3.6"/></g>
+     <path d="M28 79Q28 76 33 77Q52 80 71 76Q77 75 75 82C72 97 62 101 48 100Q29 99 28 79" fill="#71212a"/>
+     <path d="M35 84Q49 82 64 84C61 97 59 124 39 122C18 120 32 99 35 84Z" fill="url(#pink)">
+      <animate attributeName="d" dur=".66s" repeatCount="indefinite" keyTimes="0;.18;.38;.55;.73;.91;1"
+       values="M35 84Q49 82 64 84C61 97 59 124 39 122C18 120 32 99 35 84Z;
+       M35 84Q49 82 64 84C62 99 60 128 39 126C16 124 27 102 35 84Z;
+       M35 84Q49 82 64 84C57 108 22 108 18 89C15 73 23 76 35 84Z;
+       M35 84Q49 87 64 84C62 65 54 45 34 47C12 51 27 71 35 84Z;
+       M35 84Q49 87 64 84C58 80 41 59 23 70C6 83 24 96 35 84Z;
+       M35 84Q49 82 64 84C59 94 52 115 31 113C11 108 25 90 35 84Z;
+       M35 84Q49 82 64 84C61 97 59 124 39 122C18 120 32 99 35 84Z"/>
+     </path>
+    </g>
+   </g>
+  </svg>
+ </template>
  <div class="prompt" role="status">
+  <div class="parade" aria-hidden="true"></div>
+  <div class="meter"><i></i></div>
   <div class="notice" hidden></div>
   <div class="loading">
    <div class="line"><span class="phase">正在准备校园</span><span class="percent">0%</span></div>
-   <div class="meter"><i></i></div>
   </div>
   <div class="begin" hidden>点击任意处进入</div>
  </div>
+ <div class="campus">重庆理工大学 · 花溪校区</div>
  <button type="button" class="tap" aria-label="进入游戏" disabled></button>
 </section>
 <script>
@@ -224,11 +259,27 @@ window.entryScreen=(()=>{
  const weights={script:8,model:39,actor:12,textures:15,vehicle:5,weather:12,frame:9}
  const loaded={model:actorLoad.downloaded}
  let active=false,finished=false,enterGame=null,value=0
- for(let i=0;i<68;i++){
-  const rain=document.createElement('i')
-  rain.style.cssText='left:'+Math.random()*108+'%;height:'+(12+Math.random()*35)+'px;opacity:'+(Math.random()*.78+.12)+';animation-duration:'+(1.05+Math.random()*1.23)+'s;animation-delay:-'+(3*Math.random())+'s'
-  select('.drizzle').append(rain)
+ const row=select('.parade'),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ // Each arrival follows the actual loading milestones. The tongue trails the head.
+ const slots=Array.from({length:5},(_,i)=>{
+  const slot=document.createElement('div')
+  slot.className='slot'
+  slot.append(select('#entryBuddy').content.cloneNode(true))
+  const flick=slot.querySelector('animate')
+  if(reduced)flick.remove()
+  row.append(slot)
+  return slot
+ })
+ function join(progress){
+  slots.forEach((slot,i)=>{
+   if(progress<i*20||slot.classList.contains('joined'))return
+   const beat=-i*.105
+   slot.style.setProperty('--beat',beat+'s')
+   slot.classList.add('joined')
+   slot.querySelector('animate')?.beginElementAt(beat)
+  })
  }
+ join(0)
  function advance(task,n=1){
   if(finished)return
   loaded[task]=Math.max(loaded[task]||0,n)
@@ -236,7 +287,7 @@ window.entryScreen=(()=>{
   for(const k in loaded)progress+=loaded[k]*weights[k]
   const next=Math.floor(progress)
   if(next!==value){
-   value=next;meter.style.width=percent.textContent=value+'%'
+   value=next;join(value);meter.style.width=percent.textContent=value+'%'
   }
   phase.textContent=!loaded.script?'正在准备校园':!loaded.actor?'正在载入角色':
    loaded.textures!==1?'正在铺设校园材质':!loaded.vehicle?'正在准备电动车':!loaded.weather?'正在准备天气':'正在绘制校园'
@@ -259,7 +310,7 @@ window.entryScreen=(()=>{
   active=true
   root.classList.add('exiting')
   document.getElementById('ui').inert=false
-  setTimeout(()=>root.remove(),700)
+  setTimeout(()=>root.remove(),420)
   enterGame()
  }
  tap.onclick=enter
